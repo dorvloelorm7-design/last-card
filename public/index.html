@@ -215,16 +215,110 @@ h1 span:nth-child(2n){animation-delay:.2s}h1 span:nth-child(3n){animation-delay:
 #music select:disabled{opacity:.9}
 #music .hidden{display:none}
 @media (max-width:520px){#music{right:6px;bottom:6px;gap:5px;padding:5px 7px}#music select{max-width:92px;font-size:.75rem}#music input{width:50px}}
+/* big rooms (7 to 15 players): compact seats */
+.seat.tight{width:84px}
+.seat.tight .sn{font-size:.74rem}
+.seat.tight .sc.one{position:relative;height:38px;margin:2px 0}
+.seat.tight .sc.one .card.mini{width:26px;height:38px;margin:0}
+.seat.tight .cnt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:1rem;color:#fff;text-shadow:0 0 4px #000,0 0 4px #000,0 0 6px #000}
+.seat.tight .si{font-size:.65rem;line-height:1.3}
+.seat.tight .tag{padding:0 4px;font-size:.6rem;margin-left:2px}
+.seat.tight .mini-btn{font-size:.6rem;padding:1px 5px}
+.seat.tight.me .sn{font-size:.9rem}
+@media (max-width:520px){.seat.tight{width:58px}.seat.tight .sn{font-size:.6rem}.seat.tight .sc.one{height:30px}.seat.tight .sc.one .card.mini{width:20px;height:30px}.seat.tight .cnt{font-size:.8rem}.seat.tight .si{font-size:.55rem}}
+.plist li:nth-child(6n+1){--c:var(--R)}.plist li:nth-child(6n+2){--c:var(--B)}.plist li:nth-child(6n+3){--c:var(--G)}.plist li:nth-child(6n+4){--c:var(--Y)}.plist li:nth-child(6n+5){--c:#c77dff}.plist li:nth-child(6n+6){--c:#ff9a3d}
+
+/* ===== picnic-table scene (game screen) ===== */
+#picnicbg{display:none;position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#48a844,#2c7a31 70%,#1f5c26)}
+body.picnic #picnicbg{display:block}
+body.picnic #pilebg{display:none}
+body.picnic::before{background:radial-gradient(ellipse 55% 45% at 50% 48%,color-mix(in srgb,var(--tint) 22%,transparent),transparent 72%)}
+#picnicbg .tbl{position:absolute;inset:2.5% 1.5%;border-radius:26px;box-shadow:0 14px 40px rgba(0,0,0,.55),inset 0 0 0 5px #b97a36;
+ background:
+  repeating-linear-gradient(90deg,rgba(90,50,10,.07) 0 2px,transparent 2px 11px),
+  repeating-linear-gradient(0deg,#e6b06a 0 86px,#b37a3a 86px 89px,#e9b872 89px 175px,#b37a3a 175px 178px);}
+#picnicbg .tbl::after{content:"";position:absolute;inset:0;border-radius:26px;background:radial-gradient(ellipse at 50% 48%,transparent 45%,rgba(60,30,0,.32))}
+#picnicbg .cloth{position:absolute;left:1.5%;top:2.5%;width:26vmin;height:26vmin;border-top-left-radius:26px;clip-path:polygon(0 0,100% 0,0 100%);
+ background-color:#fff;background-image:linear-gradient(90deg,rgba(214,30,40,.55) 50%,transparent 50%),linear-gradient(rgba(214,30,40,.55) 50%,transparent 50%);background-size:5.2vmin 5.2vmin;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}
+#picnicbg .pr{position:absolute;font-style:normal;font-size:clamp(34px,8vmin,78px);filter:drop-shadow(0 6px 5px rgba(0,0,0,.45));transform:rotate(var(--r,0deg))}
+.p1{left:3.5%;top:6%;--r:-12deg}.p2{left:9%;top:15%;--r:8deg;font-size:clamp(26px,6vmin,56px)!important}
+.p3{left:2.5%;bottom:6%;--r:15deg}.p4{right:3%;top:6%;--r:-8deg}
+.p5{left:44%;top:3.5%;--r:0deg}.p6{right:3%;bottom:7%;--r:10deg}
+@media (max-width:520px){.p2,.p5,.p6{display:none}}
+body.picnic .status,body.picnic .log{background:rgba(20,10,0,.55);border-radius:999px;padding:4px 14px;width:fit-content;max-width:94vw;margin-left:auto;margin-right:auto}
+body.picnic .info{text-shadow:0 1px 3px #000}
+.ring{width:44%;height:44%;background:none;border:0;box-shadow:none}
+.arrows{inset:-11%;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4))}
+.arrows svg{animation-duration:40s}
+.arc{inset:-11%;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 11px),#000 calc(100% - 10px),#000 calc(100% - 2px),transparent 100%);mask:radial-gradient(farthest-side,transparent calc(100% - 11px),#000 calc(100% - 10px),#000 calc(100% - 2px),transparent 100%);background:conic-gradient(from -30deg,rgba(255,255,255,0),#fff 30deg,rgba(255,255,255,0) 60deg,transparent 60deg);filter:drop-shadow(0 0 8px #fff)}
+.discard{position:relative;background:rgba(0,0,0,.2)}
+.discard::before,.discard::after{content:"";position:absolute;inset:8px 10px;border-radius:12px;background:#f4f1ea;border:3px solid #fff;z-index:-1;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.discard::before{transform:rotate(-11deg)}.discard::after{transform:rotate(8deg);background:#ddd}
+/* seats: avatar + count badge + name tag + fan of face-down cards pointing at the middle */
+.seat{width:max-content;max-width:none;text-align:center}
+.seat::before{inset:-6px -10px}
+.seat .nm{display:inline-block;background:#1fa7bd;color:#fff;font-weight:800;font-size:.78rem;border-radius:6px;padding:1px 9px;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 2px 0 rgba(0,0,0,.35);text-shadow:none;margin-bottom:3px}
+.seat.me .nm{background:#ff7a5c}
+.seat.active .nm{background:#ffd23b;color:#222;animation:none}
+.avw{position:relative;display:inline-block}
+.av{width:58px;height:58px;border-radius:50%;overflow:hidden;border:3px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.5);background:#fff}
+.av svg{display:block;width:100%;height:100%}
+.seat.active .av{border-color:#ffd23b;box-shadow:0 0 0 3px rgba(255,210,59,.6),0 0 18px #ffd23b}
+.bd{position:absolute;right:-22px;top:50%;transform:translateY(-50%);min-width:24px;background:#fff;color:#222;border-radius:7px;font-size:.95rem;font-weight:900;padding:1px 5px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.bd.one{background:#ff3b3b;color:#fff;animation:pulse .8s infinite}
+.seat .sc.pf{position:absolute;left:50%;top:50%;margin:0;height:auto;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) rotate(var(--rot));display:flex;z-index:-1}
+.seat .sc.pf .card.mini{width:28px;height:41px;margin-left:-17px;border-width:2px}
+.seat .sc.pf .card.mini:first-child{margin-left:0}
+.seat .si{min-height:0}
+.seat.tight .av{width:38px;height:38px;border-width:2px}
+.seat.tight .nm{font-size:.62rem;padding:0 5px;max-width:74px;margin-bottom:2px}
+.seat.tight .bd{font-size:.72rem;right:-17px;min-width:18px;padding:0 3px}
+.seat.me .av{width:64px;height:64px}
+@media (max-width:520px){
+ .av{width:42px;height:42px;border-width:2px}.seat.me .av{width:48px;height:48px}
+ .seat .nm{font-size:.66rem;padding:0 6px;max-width:80px}
+ .bd{font-size:.75rem;right:-18px;min-width:19px}
+ .seat .sc.pf .card.mini{width:20px;height:30px;margin-left:-12px}
+ .seat.tight .av{width:28px;height:28px}.seat.tight .nm{font-size:.52rem;max-width:56px;padding:0 3px}.seat.tight .bd{font-size:.6rem;right:-13px;min-width:15px}
+}
+#table{margin-top:34px}
+body.picnic .top .info{background:rgba(20,10,0,.55);border-radius:999px;padding:3px 12px}
+.bd{right:-10px;top:auto;bottom:-6px;transform:none}
+.seat.tight .bd{right:-8px;bottom:-5px}
+@media (max-width:520px){.bd{right:-9px;bottom:-5px}.seat.tight .bd{right:-7px;bottom:-4px}}
+
+/* ===== 3D ===== */
+body.picnic #picnicbg{perspective:900px;perspective-origin:50% 30%}
+body.picnic #picnicbg .tbl{transform:rotateX(14deg) translateZ(0);transform-origin:50% 100%;box-shadow:0 2px 0 #8a5522,0 5px 0 #7a4a1c,0 8px 0 #6a3f17,0 11px 0 #5a3512,0 30px 50px rgba(0,0,0,.65),inset 0 0 0 5px #b97a36}
+body.picnic #picnicbg .cloth{transform:rotateX(14deg);transform-origin:50% 100%}
+body.picnic #picnicbg .pr{transform:translateZ(40px) rotate(var(--r,0deg));filter:drop-shadow(0 12px 8px rgba(0,0,0,.5))}
+/* cards: thickness, gloss, tilt */
+.card{transform-style:preserve-3d;box-shadow:0 1px 0 #cfc9bb,0 2px 0 #bbb5a6,0 3px 0 #a9a393,0 10px 14px rgba(0,0,0,.5)!important}
+.card:not(.mini)::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.38) 0,rgba(255,255,255,0) 38%,rgba(0,0,0,.14) 100%);pointer-events:none;z-index:3;border-radius:inherit}
+.card.mini{box-shadow:0 1px 0 #999,0 3px 5px rgba(0,0,0,.5)!important}
+#hand{perspective:700px}
+#hand .card{transition:transform .18s,box-shadow .18s;transform:translateY(var(--ty,0px)) translateY(var(--lift,0px)) rotate(var(--rot,0deg)) rotateX(8deg)}
+#hand .card.play,#hand .card.play:hover{transform:translateY(var(--ty,0px)) translateY(var(--lift,0px)) rotate(var(--rot,0deg)) rotateX(0deg) scale(1.04)}
+.tcenter{perspective:600px}
+.tcenter .discard{transform:rotateX(var(--tx,18deg)) rotateY(var(--ty3,0deg));transition:transform .25s;transform-style:preserve-3d}
+.tcenter .pile{transform:rotateX(var(--tx,18deg)) rotateY(var(--ty3,0deg));transform-style:preserve-3d}
+.tcenter .pile:not(.off):hover{transform:rotateX(8deg) translateY(-6px)}
+.tcenter .pile .card{box-shadow:0 1px 0 #ccc,0 3px 0 #bbb,0 5px 0 #aaa,0 7px 0 #999,0 9px 0 #777,0 18px 16px rgba(0,0,0,.55)!important}
+.discard.pop{animation:flip3d .5s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes flip3d{0%{transform:translateY(-90px) rotateX(70deg) rotateZ(-40deg) scale(1.5);opacity:0}100%{transform:rotateX(var(--tx,18deg)) rotateY(var(--ty3,0deg));opacity:1}}
+.seat .av{box-shadow:0 6px 0 rgba(0,0,0,.25),0 10px 12px rgba(0,0,0,.45)}
+.seat .sc.pf .card.mini{box-shadow:0 1px 0 #999,0 2px 0 #777,0 4px 6px rgba(0,0,0,.5)!important}
 </style>
 </head>
 <body>
 <div class="orbs"></div><div id="pilebg" aria-hidden="true"></div>
+<div id="picnicbg" aria-hidden="true"><div class="tbl"></div><div class="cloth"></div><i class="pr p1">&#127817;</i><i class="pr p2">&#129386;</i><i class="pr p3">&#127789;</i><i class="pr p4">&#127839;</i><i class="pr p5">&#9917;</i><i class="pr p6">&#127829;</i></div>
 <div class="wrap">
 
 <!-- WELCOME -->
 <div id="welcome">
   <div class="hero"><h1><span style="--c:var(--R)">L</span><span style="--c:var(--Y)">a</span><span style="--c:var(--G)">s</span><span style="--c:var(--B)">t</span> <span style="--c:var(--Y)">C</span><span style="--c:var(--G)">a</span><span style="--c:var(--B)">r</span><span style="--c:var(--R)">d</span></h1>
-  <p class="sub">A multiplayer Uno-style card game for 2 to 6 players. Add computer players if you are short of friends.</p></div>
+  <p class="sub">A multiplayer Uno-style card game for 2 to 15 players. Add computer players if you are short of friends.</p></div>
   <div class="panel">
     <label for="name">Your name</label>
     <input id="name" maxlength="14" placeholder="e.g. Ama" autocomplete="off">
@@ -277,7 +371,7 @@ h1 span:nth-child(2n){animation-delay:.2s}h1 span:nth-child(3n){animation-delay:
 <h3>The goal</h3>
 <p>Be the first player to get rid of every card in your hand.</p>
 <h3>Setup</h3>
-<p>The game uses 108 cards: four colours (red, yellow, green, blue) with numbers 0 to 9 plus special cards, and 8 black wild cards. Everyone starts with 7 cards. One card is turned face up to start the discard pile. The game does this for you.</p>
+<p>The game uses 108 cards (two decks when 7 or more people play): four colours (red, yellow, green, blue) with numbers 0 to 9 plus special cards, and 8 black wild cards. Everyone starts with 7 cards. One card is turned face up to start the discard pile. The game does this for you.</p>
 <h3>On your turn</h3>
 <ol>
 <li>Look at the top card of the discard pile. The coloured ring around it shows the colour currently in play.</li>
@@ -374,6 +468,7 @@ function render(){
  isHost=!!V&&V.host===V.you;
  if(typeof syncMusic==='function')syncMusic();
  if(!V||V.phase==='lobby'){const t=$('table');if(t)t.innerHTML='';}
+ document.body.classList.toggle('picnic',!!V&&V.phase!=='lobby');
  if(!V){show('welcome');document.body.style.removeProperty('--tint');return;}
  if(V.phase==='lobby')renderLobby();else renderGame();}
 function renderLobby(){
@@ -381,7 +476,7 @@ function renderLobby(){
  $('plist').innerHTML=V.players.map((p,i)=>'<li><span>'+esc(p.name)+(i===0?' (host)':'')+(p.bot?'<span class="tag b">COMPUTER</span>':'')+(p.id===V.you?' - you':'')+'</span>'+
   (isHost&&i>0?'<button class="mini-btn" data-rm="'+esc(p.id)+'">Remove</button>':'')+'</li>').join('');
  $('hostbtns').classList.toggle('hidden',!isHost);
- $('addbot').disabled=V.players.length>=6;
+ $('addbot').disabled=V.players.length>=15;
  $('start').disabled=V.players.length<2;
  $('waiting').textContent=isHost?(V.players.length<2?'Add a computer player or wait for a friend to join.':'Ready when you are.'):'Waiting for the host to start the game...';}
 function renderGame(){
@@ -390,20 +485,26 @@ function renderGame(){
  const myTurn=V.phase==='play'&&mi===V.cur;
  const S=ps.length,playing=V.phase==='play';
  if(!$('tarc')){
-  let arcs='';for(let k=0;k<4;k++){const a0=(k*90+12)*Math.PI/180,a1=(k*90+68)*Math.PI/180;
-   arcs+='<path d="M'+(50+40*Math.cos(a0)).toFixed(2)+' '+(50+40*Math.sin(a0)).toFixed(2)+' A40 40 0 0 1 '+(50+40*Math.cos(a1)).toFixed(2)+' '+(50+40*Math.sin(a1)).toFixed(2)+'" marker-end="url(#ah)"/>';}
-  $('table').innerHTML='<div class="ring"><div class="arrows" id="tarrows"><svg viewBox="0 0 100 100"><defs><marker id="ah" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="rgba(255,255,255,.55)"/></marker></defs><g fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2.2" stroke-linecap="round">'+arcs+'</g></svg></div><div class="arc" id="tarc"></div></div><div class="tcenter" id="tcenter"></div><div id="tseats"></div>';}
+  const P=(a0,a1)=>{const r=46,f=d=>(50+r*Math.cos(d*Math.PI/180)).toFixed(2)+' '+(50+r*Math.sin(d*Math.PI/180)).toFixed(2);return 'M'+f(a0)+' A46 46 0 0 1 '+f(a1);};
+  $('table').innerHTML='<div class="ring"><div class="arrows" id="tarrows"><svg viewBox="0 0 100 100"><defs><linearGradient id="gg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2aa7ff"/><stop offset=".5" stop-color="#ffd23b"/><stop offset="1" stop-color="#ff3b8a"/></linearGradient><linearGradient id="gg2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa7ff"/><stop offset=".5" stop-color="#ffd23b"/><stop offset="1" stop-color="#ff3b8a"/></linearGradient><marker id="ah1" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="2.7" markerHeight="2.7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff3b8a"/></marker><marker id="ah2" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="2.7" markerHeight="2.7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffd23b"/></marker></defs><g fill="none" stroke-width="4.2" stroke-linecap="round"><path d="'+P(25,160)+'" stroke="url(#gg)" marker-end="url(#ah1)"/><path d="'+P(205,340)+'" stroke="url(#gg2)" marker-end="url(#ah2)"/></g></svg></div><div class="arc" id="tarc"></div></div><div class="tcenter" id="tcenter"></div><div id="tseats"></div>';}
  $('tarrows').classList.toggle('rev',V.dir===-1);
  const arc=$('tarc');arc.style.opacity=playing?1:0;
  if(playing){const kA=(V.cur-mi+n)%n,target=90+kA*360/n+90;
   let d=(((target-arcRot)%360)+540)%360-180;arcRot+=d;arc.style.setProperty('--rot',arcRot+'deg');}
  let seats='';
- for(let k=0;k<S;k++){const i=(mi+k)%S,p=ps[i],a=(90+k*360/S)*Math.PI/180;
-  const x=50+(innerWidth<520?35:40)*Math.cos(a),y=50+41*Math.sin(a),act=playing&&i===V.cur;
-  const fan=k===0?'':'<div class="sc">'+Array.from({length:Math.min(p.n,innerWidth<520?5:7)},()=>backHTML('mini')).join('')+'</div>';
-  seats+='<div class="seat'+(act?' active':'')+(k===0?' me':'')+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%"><div class="sn">'+(k===0?'YOU':esc(p.name))+'</div>'+fan+
-   '<div class="si">'+p.n+' card'+(p.n===1?'':'s')+(p.n===1?'<span class="tag">UNO</span>':'')+(p.bot&&k?'<span class="tag b">CPU</span>':'')+(p.away?'<span class="tag b">AWAY</span>':'')+'</div>'+
-   (isHost&&k&&!p.bot&&playing?'<button class="mini-btn" data-bot="'+esc(p.id)+'">Bot takes over</button>':'')+'</div>';}
+ const tight=S>6;
+ for(let k=0;k<S;k++){const i=(mi+k)%S,p=ps[i],adeg=90+k*360/S,a=adeg*Math.PI/180;
+  const rx=innerWidth<520?38:43,ry=43;
+  const x=50+rx*Math.cos(a),y=50+ry*Math.sin(a),act=playing&&i===V.cur;
+  let fan='';
+  if(k>0&&!tight){
+   const d=innerWidth<520?46:70;let rot=((adeg+90)%360+360)%360;if(rot>180)rot-=360;
+   fan='<div class="sc pf" style="--dx:'+(-Math.cos(a)*d).toFixed(0)+'px;--dy:'+(-Math.sin(a)*d).toFixed(0)+'px;--rot:'+rot.toFixed(0)+'deg">'+Array.from({length:Math.min(p.n,6)},()=>backHTML('mini')).join('')+'</div>';}
+  seats+='<div class="seat'+(act?' active':'')+(k===0?' me':'')+(tight?' tight':'')+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%">'+
+   '<div class="nm">'+(k===0?'YOU':esc(p.name))+'</div>'+
+   '<div class="avw"><div class="av">'+avatar(p.name,p.bot)+'</div><b class="bd'+(p.n===1?' one':'')+'">'+p.n+'</b></div>'+fan+
+   '<div class="si">'+(p.n===1?'<span class="tag">UNO</span>':'')+(p.away?'<span class="tag b">AWAY</span>':'')+'</div>'+
+   (isHost&&k&&!p.bot&&playing?'<button class="mini-btn" data-bot="'+esc(p.id)+'">Bot</button>':'')+'</div>';}
  $('tseats').innerHTML=seats;
  const canDraw=myTurn&&V.drawn==null;
  $('tcenter').innerHTML='<div class="pile'+(canDraw?'':' off')+'" id="pile" title="Draw a card">'+backHTML('')+'<div class="info">'+V.deckN+' left</div></div>'+
@@ -426,6 +527,14 @@ function renderGame(){
   openOverlay('<div class="modal"><h2>'+(V.winner===V.you?'You win! 🎉':esc(w?w.name:'Someone')+' wins!')+'</h2><p>Cards left: '+ps.map(p=>esc(p.name)+' '+p.n).join(', ')+'</p>'+
    (isHost?'<button class="btn big" id="again">Back to lobby</button>':'<p class="info">Waiting for the host...</p>')+' <button class="btn alt" data-leave>Leave</button></div>');
  }else if(!pickCard)closeOverlay();}
+function avatar(name,bot){
+ let h=0;for(const ch of String(name))h=(h*31+ch.charCodeAt(0))>>>0;
+ const skins=['#f5d0b0','#e0a878','#c68642','#8d5524','#5a3825','#ffdfc4'],hairs=['#222','#5a3825','#c9a227','#b5381c','#777','#2b2b8f'],bgs=['#ff6b6b','#ffb454','#4cc9a8','#4d9de0','#b57edc','#7bd36b'];
+ const sk=skins[h%6],hr=hairs[(h>>3)%6],bg=bgs[(h>>6)%6],st=(h>>9)%4,sh=bgs[(h>>12)%6];
+ if(bot)return '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="'+bg+'"/><line x1="32" y1="8" x2="32" y2="15" stroke="#333" stroke-width="3"/><circle cx="32" cy="8" r="3.5" fill="#ff3b3b"/><rect x="14" y="15" width="36" height="30" rx="8" fill="#c9d3dd" stroke="#333" stroke-width="2.5"/><circle cx="25" cy="29" r="5" fill="#0ff" stroke="#333" stroke-width="2"/><circle cx="39" cy="29" r="5" fill="#0ff" stroke="#333" stroke-width="2"/><rect x="24" y="37" width="16" height="4" rx="2" fill="#333"/><rect x="18" y="48" width="28" height="16" rx="4" fill="#9aa7b4"/></svg>';
+ const back=st===3?'<path d="M15 30Q15 11 32 11Q49 11 49 30L49 54Q41 47 32 47Q23 47 15 54z" fill="'+hr+'"/>':'';
+ const front=st===0?'<path d="M17 32Q16 12 32 12Q48 12 47 32Q42 21 32 21Q22 21 17 32z" fill="'+hr+'"/>':st===1?'<path d="M16 34Q12 8 32 8Q52 8 48 34L45 25Q32 17 19 25z" fill="'+hr+'"/>':st===2?'<circle cx="32" cy="15" r="11" fill="'+hr+'"/><circle cx="19" cy="22" r="7" fill="'+hr+'"/><circle cx="45" cy="22" r="7" fill="'+hr+'"/>':'<path d="M18 30Q18 14 32 14Q46 14 46 30Q40 22 32 22Q24 22 18 30z" fill="'+hr+'"/>';
+ return '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="'+bg+'"/>'+back+'<path d="M6 64Q8 47 32 47Q56 47 58 64z" fill="'+sh+'"/><ellipse cx="32" cy="31" rx="13" ry="15" fill="'+sk+'"/>'+front+'<circle cx="27" cy="31" r="1.9" fill="#222"/><circle cx="37" cy="31" r="1.9" fill="#222"/><path d="M27 38Q32 43 37 38" stroke="#222" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';}
 function fanHand(){
  const h=$('hand'),cs=[...h.children],n=cs.length;if(!n)return;
  const W=h.clientWidth-20,cw=cs[0].offsetWidth||64;
@@ -653,6 +762,11 @@ const Music=(()=>{
   h+='<i class="'+cls+'" data-g="'+g+'" style="'+st+';left:'+x+'%;top:'+y+'%;transform:rotate('+rot+'deg) scale('+sc+')"></i>';}
  el.innerHTML=h;
 })();
+
+// 3D: table tilts gently toward the pointer
+(function(){var t=document.documentElement;function m(x,y){var w=innerWidth,h=innerHeight;t.style.setProperty('--ty3',((x/w-.5)*14).toFixed(1)+'deg');t.style.setProperty('--tx',(18-(y/h-.5)*8).toFixed(1)+'deg')}
+addEventListener('pointermove',function(e){m(e.clientX,e.clientY)},{passive:true});
+addEventListener('deviceorientation',function(e){if(e.gamma==null)return;t.style.setProperty('--ty3',Math.max(-8,Math.min(8,e.gamma/4))+'deg');t.style.setProperty('--tx',(18+Math.max(-6,Math.min(6,((e.beta||45)-45)/6)))+'deg')},{passive:true})})();
 </script>
 </body>
 </html>
