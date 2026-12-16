@@ -695,8 +695,11 @@ const Music=(()=>{
  {name:'Attack on Titan: YOU SEE BIG GIRL',file:'/music/titan.mp3',fn(){}}
  ];
  const aud=new Audio();aud.loop=true;aud.preload='auto';
+ function songErr(m){const b=document.getElementById('musicBtn');if(b){b.textContent='Song problem: '+m;b.title=m;}console.warn('song',m);}
+ aud.addEventListener('error',()=>{const e=aud.error;songErr('load failed (code '+(e&&e.code)+')');});
+ aud.addEventListener('playing',()=>{const b=document.getElementById('musicBtn');if(b&&/problem/.test(b.textContent))b.innerHTML='&#9834; On';});
  function audSync(){const T=TRACKS[cur];
-  if(T.file&&on){const u=location.origin+T.file;if(aud.src!==u)aud.src=u;aud.volume=Math.min(1,vol);if(aud.paused)aud.play().catch(()=>{});}
+  if(T.file&&on){const u=location.origin+T.file;if(aud.src!==u)aud.src=u;aud.volume=Math.min(1,vol);if(aud.paused)aud.play().catch(e=>songErr('play blocked: '+(e&&e.name)));}
   else aud.pause();}
  function tick(){const T=TRACKS[cur],SD=60/T.bpm/4;
   while(nextT<ctx.currentTime+.3){T.fn(step,nextT);nextT+=SD;step++;}}
