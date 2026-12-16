@@ -9,14 +9,14 @@ const PORT = process.env.PORT || 3000;
 const MAX_ROOMS = 500;
 const MAX_PLAYERS = 15;
 const TRACKS = 7;
-const THEMES = 6; // table themes; clients know the names // number of background songs; clients know the names
+const THEMES = 8; // table themes; clients know the names // number of background songs; clients know the names
 const COLORS = ['R', 'Y', 'G', 'B'];
 const CN = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
 const BOT_NAMES = ['Robo', 'Zippy', 'Nova', 'Pixel', 'Turbo', 'Echo'];
 const rooms = new Map();
 
 /* ---------------- rules helpers ---------------- */
-function makeDeck(copies) {
+function makeDeck(copies, custom) {
   const d = []; let id = 0;
   for (let k = 0; k < (copies || 1); k++) {
   for (const c of COLORS) {
@@ -25,6 +25,7 @@ function makeDeck(copies) {
     for (const v of ['S', 'R', 'D']) for (let k = 0; k < 2; k++) d.push({ id: id++, c, v });
   }
   for (let j = 0; j < 4; j++) { d.push({ id: id++, c: 'W', v: 'W' }); d.push({ id: id++, c: 'W', v: 'F' }); }
+  if (custom) { for (const c of COLORS) { d.push({ id: id++, c, v: 'K' }); d.push({ id: id++, c, v: 'K' }); } d.push({ id: id++, c: 'W', v: 'Q' }); d.push({ id: id++, c: 'W', v: 'Q' }); }
   }
   return d;
 }
@@ -35,7 +36,7 @@ function shuffle(a) {
 function fits(card, hand, top, color, drawn, pend) {
   if (pend) return card.v === pend.v; // stacking: only the same penalty card may answer
   if (drawn != null && card.id !== drawn) return false;
-  if (card.c === 'W') return card.v === 'W' || !hand.some(x => x.c === color);
+  if (card.c === 'W') return card.v === 'W' || card.v === 'Q' || !hand.some(x => x.c === color);
   return card.c === color || card.v === top.v;
 }
 const rid = n => crypto.randomBytes(n).toString('hex');
@@ -51,11 +52,14 @@ class Room {
     this.deck = []; this.discard = []; this.cur = 0; this.dir = 1; this.color = null;
     this.drawn = null; this.vuln = null; this.winner = null; this.log = [];
     this.botT = null; this.dieT = null; this.touched = Date.now(); this.track = 0; this.theme = 0;
-    this.rules = { stack: false, jump: false, swap: false, score: false, goal: 200, timer: 0 };
+    this.rules = { stack: false, jump: false, swap: false, score: false, goal: 200, timer: 0, teams: false, custom: false };
+    this.specs = []; this.callUrl = '';
     this.pend = null; this.tT = null; this.tKey = ''; this.tEnd = 0; this.roundPts = 0; this.matchWin = null;
   }
   glog(s) { this.log.push(s); if (this.log.length > 30) this.log.shift(); }
   humans() { return this.players.filter(p => !p.bot); }
+  everyone() { return this.players.concat(this.specs); }
+  promoteSpecs() { while (this.specs.length && this.players.length < MAX_PLAYERS) { const s = this.specs.shift(); s.spec = false; s.hand = []; s.score = 0; this.players.push(s); } }
   connected() { return this.players.filter(p => !p.bot && p.ws); }
   addPlayer(name, sec, ws, av) {
     const p = { id: rid(4), sec, name, bot: false, hand: [], uno: false, ws, dropT: null, score: 0, av: av || null };
@@ -69,6 +73,7 @@ class Room {
   }
   removePlayer(p) {
     clearTimeout(p.dropT);
+    const si = this.specs.indexOf(p); if (si >= 0) { this.specs.splice(si, 1); this.afterChange(); return; }
     const i = this.players.indexOf(p); if (i < 0) return;
     if (this.phase === 'lobby') this.players.splice(i, 1);
     else { p.bot = true; p.ws = null; if (!/\(bot\)$/.test(p.name)) p.name += ' (bot)'; }
@@ -86,30 +91,41 @@ class Room {
   }
   destroy() {
     clearTimeout(this.botT); clearTimeout(this.dieT); clearTimeout(this.tT);
-    this.players.forEach(p => { clearTimeout(p.dropT); if (p.ws) { try { p.ws.send(JSON.stringify({ t: 'closed' })); } catch (e) {} p.ws.room = null; p.ws.p = null; } });
+    this.everyone().forEach(p => { clearTimeout(p.dropT); if (p.ws) { try { p.ws.send(JSON.stringify({ t: 'closed' })); } catch (e) {} p.ws.room = null; p.ws.p = null; } });
     rooms.delete(this.code);
   }
   view(p) {
     return {
-      you: p.id, phase: this.phase, code: this.code, host: this.hostId, track: this.track, theme: this.theme, rules: this.rules, pend: this.pend, roundPts: this.roundPts, matchWin: this.matchWin,
+      you: p.id, spec: !!p.spec, specN: this.specs.length, callUrl: this.callUrl, phase: this.phase, code: this.code, host: this.hostId, track: this.track, theme: this.theme, rules: this.rules, pend: this.pend, roundPts: this.roundPts, matchWin: this.matchWin,
       tleft: this.rules.timer && this.tEnd && this.phase === 'play' ? Math.max(0, this.tEnd - Date.now()) : null,
-      players: this.players.map(q => ({ id: q.id, name: q.name, bot: q.bot, n: q.hand.length, uno: q.uno, away: !q.bot && !q.ws, score: q.score || 0, av: q.av || null })),
+      players: this.players.map(q => ({ id: q.id, name: q.name, bot: q.bot, n: q.hand.length, uno: q.uno, away: !q.bot && !q.ws, score: q.score || 0, av: q.av || null, ready: q.bot || !!q.ready, again: !!q.again,
+        team: this.rules.teams && this.players.length >= 4 && this.players.length % 2 === 0 ? this.players.indexOf(q) % (this.players.length / 2) : null })),
       top: this.discard[this.discard.length - 1] || null, color: this.color, cur: this.cur, dir: this.dir,
       deckN: this.deck.length, log: this.log.slice(-5), winner: this.winner, vuln: this.vuln,
       drawn: this.cur < this.players.length && this.players[this.cur] === p ? this.drawn : null,
-      hand: p.hand
+      hand: p.spec ? [] : p.hand
     };
   }
   broadcast() {
     this.touched = Date.now();
-    for (const p of this.players) if (p.ws && p.ws.readyState === 1) {
+    for (const p of this.everyone()) if (p.ws && p.ws.readyState === 1) {
       try { p.ws.send(JSON.stringify({ t: 'state', v: this.view(p) })); } catch (e) {}
     }
   }
+  toLobby() {
+    this.phase = 'lobby'; this.players.forEach(q => { q.hand = []; q.ready = false; q.again = false; if (this.matchWin) q.score = 0; });
+    this.matchWin = null; this.pend = null; this.log = []; this.promoteSpecs(); this.afterChange();
+  }
+  canStart() {
+    const n = this.players.length;
+    if (n < 2) return 'Need at least 2 players.';
+    if (this.rules.teams && (n < 4 || n % 2)) return 'Teams need 4, 6, 8... players (an even number, at least 4).';
+    return '';
+  }
   start() {
-    const ps = this.players; if (ps.length < 2) return;
-    this.deck = shuffle(makeDeck(ps.length > 6 ? 2 : 1)); // 7+ players play with two decks
-    ps.forEach(p => { p.hand = []; p.uno = false; });
+    const ps = this.players; if (this.canStart()) return;
+    this.deck = shuffle(makeDeck(ps.length > 6 ? 2 : 1, this.rules.custom)); // 7+ players play with two decks
+    ps.forEach(p => { p.hand = []; p.uno = false; p.ready = false; p.again = false; });
     this.pend = null; this.tKey = ''; this.tEnd = 0; this.roundPts = 0;
     for (let i = 0; i < 7; i++) ps.forEach(p => p.hand.push(this.deck.pop()));
     const i = this.deck.findIndex(x => /^\d$/.test(x.v));
@@ -156,12 +172,18 @@ class Room {
         }
         p.hand = p.hand.filter(c => c.id !== card.id); this.discard.push(card);
         this.color = card.c === 'W' ? a.color : card.c; this.drawn = null; this.vuln = null;
-        const nm = { S: 'Skip', R: 'Reverse', D: 'Draw Two', W: 'Wild', F: 'Wild Draw Four' }[card.v] || card.v;
+        const nm = { S: 'Skip', R: 'Reverse', D: 'Draw Two', W: 'Wild', F: 'Wild Draw Four', K: 'Double Skip', Q: 'Hand Shuffle' }[card.v] || card.v;
         this.glog(p.name + ' played ' + (card.c === 'W' ? '' : CN[card.c] + ' ') + nm + (card.c === 'W' ? ' (' + CN[a.color] + ')' : '') + '.');
         if (p.hand.length === 0) {
           this.phase = 'over'; this.winner = p.id; this.pend = null; this.glog(p.name + ' wins!');
           this.roundPts = this.players.reduce((s, q) => s + q.hand.reduce((t, c) => t + cardPts(c), 0), 0);
-          if (this.rules.score) { p.score += this.roundPts; this.glog(p.name + ' scores ' + this.roundPts + ' points.'); if (p.score >= this.rules.goal) { this.matchWin = p.id; this.glog(p.name + ' wins the match!'); } }
+          if (this.rules.score) {
+            const tv = this.view(p), team = this.players.filter(q => tv.players.find(x => x.id === q.id).team !== null && tv.players.find(x => x.id === q.id).team === tv.players.find(x => x.id === p.id).team);
+            const winners = team.length ? team : [p];
+            winners.forEach(q => { q.score += this.roundPts; });
+            this.glog(winners.map(q => q.name).join(' & ') + ' score' + (winners.length > 1 ? '' : 's') + ' ' + this.roundPts + ' points.');
+            const m = winners.find(q => q.score >= this.rules.goal); if (m) { this.matchWin = m.id; this.glog(winners.map(q => q.name).join(' & ') + ' win the match!'); }
+          }
           this.afterChange(); return;
         }
         if (this.rules.swap && card.v === '7' && tgt) {
@@ -176,6 +198,12 @@ class Room {
         let step = 1;
         if (card.v === 'R') { if (this.players.length === 2) step = 2; else this.dir *= -1; }
         else if (card.v === 'S') step = 2;
+        else if (card.v === 'K') { step = this.players.length <= 2 ? 2 : 3; this.glog('Two players miss their turn!'); }
+        else if (card.v === 'Q') {
+          const sizes = this.players.map(q => q.hand.length), pool = shuffle(this.players.flatMap(q => q.hand));
+          this.players.forEach((q, i) => { q.hand = pool.splice(0, sizes[i]); q.uno = false; }); this.vuln = null;
+          this.glog('Hands shuffled! Everyone keeps the same number of cards.');
+        }
         else if ((card.v === 'D' || card.v === 'F') && this.rules.stack) {
           const k = card.v === 'D' ? 2 : 4;
           this.pend = { v: card.v, n: (this.pend ? this.pend.n : 0) + k };
@@ -264,7 +292,7 @@ function detach(ws, explicit) {
   ws.room = null; ws.p = null;
   if (!room || !p) return;
   if (p.ws === ws) p.ws = null;
-  if (explicit) { room.removePlayer(p); return; }
+  if (explicit || p.spec) { room.removePlayer(p); return; }
   if (p.ws) return; // already re-attached by a newer socket
   clearTimeout(p.dropT);
   p.dropT = setTimeout(() => { if (!p.ws) room.removePlayer(p); }, 90 * 1000);
@@ -285,10 +313,12 @@ function handle(ws, m) {
       const code = String(m.code || '').toUpperCase().trim();
       room = rooms.get(code);
       if (!room) return reply(ws, { t: 'error', msg: 'No room found with that code.' });
-      p = room.players.find(q => !q.bot && q.sec === sec);
+      p = room.players.find(q => !q.bot && q.sec === sec) || room.specs.find(q => q.sec === sec);
       if (p) { clearTimeout(p.dropT); if (p.ws && p.ws !== ws) { const old = p.ws; old.room = null; old.p = null; try { old.close(); } catch (e) {} } p.ws = ws; const av = cleanAv(m.av); if (av) p.av = av; }
       else if (room.phase === 'lobby' && room.players.length < MAX_PLAYERS) p = room.addPlayer(name, sec, ws, cleanAv(m.av));
-      else return reply(ws, { t: 'error', msg: room.phase === 'lobby' ? 'That room is full.' : 'That game has already started.' });
+      else if (room.phase === 'lobby') return reply(ws, { t: 'error', msg: 'That room is full.' });
+      else if (room.specs.length >= 30) return reply(ws, { t: 'error', msg: 'Too many spectators.' });
+      else { p = { id: rid(4), sec, name, bot: false, hand: [], uno: false, ws, dropT: null, score: 0, av: cleanAv(m.av), spec: true }; room.specs.push(p); }
     }
     ws.room = room; ws.p = p; room.ensureHost(); room.afterChange();
     return;
@@ -296,12 +326,19 @@ function handle(ws, m) {
   const room = ws.room, p = ws.p;
   if (!room || !p) return;
   if (m.t === 'leave') { detach(ws, true); return; }
+  if (m.t === 'ready' && room.phase === 'lobby' && !p.spec) { p.ready = !!m.v; room.afterChange(); return; }
+  if (m.t === 'again' && room.phase === 'over' && !p.spec) {
+    p.again = true;
+    const hs = room.humans().filter(q => q.ws);
+    if (hs.length && hs.every(q => q.again)) { room.toLobby(); const why = room.canStart(); if (!why) room.start(); } else room.afterChange();
+    return;
+  }
   if (m.t === 'chat') {
     const text = cleanChat(m.text), now = Date.now();
     if (!text || now - (p.chatT || 0) < 900) return;
     p.chatT = now;
     const msg = JSON.stringify({ t: 'chat', p: p.id, name: p.name, text });
-    room.players.forEach(q => { if (q.ws && q.ws.readyState === 1) { try { q.ws.send(msg); } catch (e) {} } });
+    room.everyone().forEach(q => { if (q.ws && q.ws.readyState === 1) { try { q.ws.send(msg); } catch (e) {} } });
     return;
   }
   if (m.t === 'react') {
@@ -309,7 +346,7 @@ function handle(ws, m) {
     if (i < 0 || i > 7 || now - (p.reactT || 0) < 700) return;
     p.reactT = now;
     const msg = JSON.stringify({ t: 'react', p: p.id, i });
-    room.players.forEach(q => { if (q.ws && q.ws.readyState === 1) { try { q.ws.send(msg); } catch (e) {} } });
+    room.everyone().forEach(q => { if (q.ws && q.ws.readyState === 1) { try { q.ws.send(msg); } catch (e) {} } });
     return;
   }
   if (m.t === 'act') { room.act(p, m.a); return; }
@@ -327,9 +364,12 @@ function handle(ws, m) {
         if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; }
         room.afterChange();
       }
+    } else if (a.k === 'call') {
+      const u = String(a.url || '').trim().slice(0, 200);
+      if (u === '' || /^https:\/\/[^\s<>"']+$/i.test(u)) { room.callUrl = u; room.afterChange(); } else reply(ws, { t: 'error', msg: 'The call link must start with https://' });
     } else if (a.k === 'rule' && room.phase === 'lobby') {
       const R = room.rules, n = a.n;
-      if (n === 'stack' || n === 'jump' || n === 'swap') R[n] = !!a.v;
+      if (n === 'stack' || n === 'jump' || n === 'swap' || n === 'teams' || n === 'custom') R[n] = !!a.v;
       else if (n === 'score') { R.score = !!a.v; room.players.forEach(q => q.score = 0); room.matchWin = null; }
       else if (n === 'goal' && [100, 200, 300, 500].includes(+a.v)) R.goal = +a.v;
       else if (n === 'timer' && [0, 15, 30, 60].includes(+a.v)) R.timer = +a.v;
@@ -341,8 +381,8 @@ function handle(ws, m) {
     } else if (a.k === 'track') {
       const i = Number(a.i) | 0;
       if (i >= 0 && i < TRACKS && i !== room.track) { room.track = i; room.afterChange(); }
-    } else if (a.k === 'start' && room.phase === 'lobby') room.start();
-    else if (a.k === 'again' && room.phase === 'over') { room.phase = 'lobby'; room.players.forEach(q => { q.hand = []; if (room.matchWin) q.score = 0; }); room.matchWin = null; room.pend = null; room.log = []; room.afterChange(); }
+    } else if (a.k === 'start' && room.phase === 'lobby') { const why = room.canStart(); if (why) reply(ws, { t: 'error', msg: why }); else room.start(); }
+    else if (a.k === 'again' && room.phase === 'over') room.toLobby()
     else if (a.k === 'tobot' && room.phase === 'play') {
       const q = room.players.find(x => x.id === a.id);
       if (q && !q.bot && q !== p) { q.bot = true; q.name += ' (bot)'; if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; q.ws = null; } room.afterChange(); }
@@ -362,6 +402,14 @@ const server = http.createServer((req, res) => {
       res.end(buf);
     });
     return;
+  }
+  const ST = { '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/sw.js': ['sw.js', 'application/javascript'], '/icon-192.png': ['icon-192.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'] };
+  if (ST[url]) {
+    return fs.readFile(path.join(__dirname, 'public', ST[url][0]), (err, buf) => {
+      if (err) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'Content-Type': ST[url][1], 'Cache-Control': url === '/sw.js' ? 'no-cache' : 'public, max-age=3600' });
+      res.end(buf);
+    });
   }
   const mm = /^\/music\/(sparkle|titan)\.mp3$/.exec(url);
   if (mm) {
