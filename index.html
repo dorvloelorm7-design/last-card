@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Last Card - Multiplayer Uno-style Game</title>
+<style>
+:root{--R:#d72b2b;--Y:#e8a900;--G:#2b9a45;--B:#1f6fd6;--ink:#10231b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;min-height:100vh;background:radial-gradient(ellipse at 50% 30%,#1a6b49,#0b3324 70%);}
+button{font:inherit;cursor:pointer}
+.btn{background:#fff;color:var(--ink);border:0;border-radius:10px;padding:10px 16px;font-weight:700}
+.btn.alt{background:rgba(255,255,255,.15);color:#fff}
+.btn.big{padding:14px 22px;font-size:1.05rem}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.uno{background:#ff3b3b;color:#fff;letter-spacing:.05em}
+.btn.catch{background:#ffd23b;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
+input{font:inherit;padding:11px 12px;border-radius:10px;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.25);color:#fff;width:100%}
+input::placeholder{color:rgba(255,255,255,.5)}
+.wrap{max-width:860px;margin:0 auto;padding:18px}
+h1{margin:6px 0 2px;font-size:2rem}
+.sub{opacity:.8;margin:0 0 18px}
+.panel{background:rgba(0,0,0,.25);border-radius:16px;padding:16px;margin-bottom:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 140px}
+.hidden{display:none!important}
+/* rules */
+.rules h2{margin:0 0 8px}
+.rules h3{margin:16px 0 4px;color:#ffd23b}
+.rules p,.rules li{line-height:1.5}
+.rules table{border-collapse:collapse;width:100%}
+.rules td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.15);vertical-align:top}
+.rules td:first-child{white-space:nowrap;font-weight:700}
+/* cards */
+.card{--cc:#444;width:62px;height:92px;border-radius:10px;border:3px solid #fff;background:var(--cc);position:relative;color:#fff;flex:none;display:inline-block;padding:0;box-shadow:0 3px 6px rgba(0,0,0,.4);user-select:none}
+.card.cR{--cc:var(--R)}.card.cY{--cc:var(--Y)}.card.cG{--cc:var(--G)}.card.cB{--cc:var(--B)}
+.card.cW{background:conic-gradient(var(--R) 0 25%,var(--B) 0 50%,var(--G) 0 75%,var(--Y) 0)}
+.card .oval{position:absolute;inset:14px 6px;background:#fff;border-radius:50%;transform:rotate(-25deg);display:grid;place-items:center}
+.card .big{transform:rotate(25deg);font-weight:900;font-size:1.5rem;color:var(--cc)}
+.card.cW .big{color:#222}
+.card .cn{position:absolute;font-size:.7rem;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.card .tl{top:3px;left:5px}.card .br{bottom:3px;right:5px;transform:rotate(180deg)}
+.card.back{background:#222;border-color:#fff}
+.card.back::after{content:"LAST\A CARD";white-space:pre;position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-weight:900;font-size:.7rem;color:#ff5a5a;transform:rotate(-20deg)}
+.card.mini{width:30px;height:44px;border-width:2px;border-radius:6px;margin-left:-18px}
+.card.mini:first-child{margin-left:0}
+.card.mini::after{content:none}
+#hand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px 4px;max-height:260px;overflow:auto}
+#hand .card{transition:transform .12s}
+#hand .card.play{transform:translateY(-8px);cursor:pointer;box-shadow:0 0 0 3px #ffd23b,0 6px 10px rgba(0,0,0,.5)}
+#hand .card.dim{filter:brightness(.55)}
+/* table */
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.opps{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.opp{background:rgba(0,0,0,.28);border-radius:12px;padding:8px 12px;min-width:120px;text-align:center;border:2px solid transparent}
+.opp.active{border-color:#ffd23b;box-shadow:0 0 14px #ffd23b88}
+.opp .nm{font-weight:700;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 auto}
+.opp .cards{display:flex;justify-content:center;align-items:center;height:48px;margin:4px 0}
+.tag{font-size:.7rem;background:#ff3b3b;border-radius:6px;padding:1px 6px;margin-left:4px}
+.tag.b{background:#555}
+.mini-btn{font-size:.7rem;background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:6px;padding:2px 6px}
+.center{display:flex;justify-content:center;align-items:center;gap:26px;margin:14px 0}
+.discard{border-radius:14px;padding:6px;display:inline-block;box-shadow:0 0 0 6px var(--ring,#888)}
+.pile{cursor:pointer}
+.pile.off{cursor:default;opacity:.8}
+.status{text-align:center;font-weight:700;min-height:1.5em}
+.info{text-align:center;opacity:.85;font-size:.9rem}
+.actions{display:flex;gap:10px;justify-content:center;margin:6px 0;min-height:44px}
+.log{font-size:.85rem;opacity:.8;text-align:center;line-height:1.5}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:grid;place-items:center;z-index:10;padding:14px}
+.modal{background:#14402f;border-radius:16px;padding:18px;max-width:640px;width:100%;max-height:90vh;overflow:auto;text-align:center}
+.colors{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.colors button{height:64px;border:0;border-radius:12px;color:#fff;font-weight:800;font-size:1rem}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#fff;color:var(--ink);padding:10px 16px;border-radius:10px;font-weight:600;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+.plist{list-style:none;padding:0;margin:8px 0}
+.plist li{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.1);border-radius:10px;padding:8px 12px;margin-bottom:6px}
+.codebox{font-size:2.2rem;font-weight:900;letter-spacing:.3em;text-align:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- WELCOME -->
+<div id="welcome">
+  <h1>Last Card</h1>
+  <p class="sub">A multiplayer Uno-style card game for 2 to 6 players. Add computer players if you are short of friends.</p>
+  <div class="panel">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="14" placeholder="e.g. Ama" autocomplete="off">
+    <div class="row" style="margin-top:12px">
+      <button class="btn big" id="create">Create a room</button>
+    </div>
+    <p style="margin:14px 0 6px">Or join a friend's room with their 4-letter code:</p>
+    <div class="row">
+      <input id="joincode" maxlength="4" placeholder="CODE" autocomplete="off" style="text-transform:uppercase">
+      <button class="btn big" id="join">Join room</button>
+    </div>
+      </div>
+  <div class="panel rules" id="rulesInline"></div>
+</div>
+
+<!-- LOBBY -->
+<div id="lobby" class="hidden">
+  <div class="top"><h1 style="font-size:1.4rem">Lobby</h1><div><button class="btn alt" data-rules>How to play</button> <button class="btn alt" data-leave>Leave</button></div></div>
+  <div class="panel">
+    <div class="info">Room code</div>
+    <div class="codebox" id="lcode"></div>
+    <p class="info">Friends open this site, type the code and press Join, or you can send them an invite link.</p>
+    <div class="row" style="margin-bottom:8px"><button class="btn alt" id="invite">Copy invite link</button></div>
+    <ul class="plist" id="plist"></ul>
+    <div class="row" id="hostbtns">
+      <button class="btn alt" id="addbot">Add computer player</button>
+      <button class="btn big" id="start">Start game</button>
+    </div>
+    <p class="info" id="waiting"></p>
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="game" class="hidden">
+  <div class="top"><div class="info">Room <b id="gcode"></b></div><div><button class="btn alt" data-rules>Rules</button> <button class="btn alt" data-leave>Leave</button></div></div>
+  <div class="opps" id="opps"></div>
+  <div class="center" id="center"></div>
+  <div class="status" id="status"></div>
+  <div class="actions" id="actions"></div>
+  <div id="hand"></div>
+  <div class="log" id="log"></div>
+</div>
+
+</div>
+<div id="overlay" class="overlay hidden"></div>
+<div id="toast"></div>
+
+<template id="rulesT">
+<h2>How to play (for first-timers)</h2>
+<h3>The goal</h3>
+<p>Be the first player to get rid of every card in your hand.</p>
+<h3>Setup</h3>
+<p>The game uses 108 cards: four colours (red, yellow, green, blue) with numbers 0 to 9 plus special cards, and 8 black wild cards. Everyone starts with 7 cards. One card is turned face up to start the discard pile. The game does this for you.</p>
+<h3>On your turn</h3>
+<ol>
+<li>Look at the top card of the discard pile. The coloured ring around it shows the colour currently in play.</li>
+<li>Play one card from your hand that matches it by <b>colour</b>, by <b>number or symbol</b>, or play a <b>wild</b> card. Playable cards lift up and glow gold.</li>
+<li>No playable card, or you would rather not play one? Click the draw pile to take one card. If that card can be played you may play it right away or press Pass. If not, your turn ends automatically.</li>
+</ol>
+<h3>Special cards</h3>
+<table>
+<tr><td>Skip</td><td>The next player misses their turn.</td></tr>
+<tr><td>Reverse</td><td>Play changes direction. With only two players it works like a Skip.</td></tr>
+<tr><td>Draw Two (+2)</td><td>The next player draws 2 cards and misses their turn.</td></tr>
+<tr><td>Wild</td><td>Play it on anything, then choose the new colour.</td></tr>
+<tr><td>Wild Draw Four (+4)</td><td>Choose the new colour. The next player draws 4 and misses their turn. In this game you may only play it when you hold no card of the current colour.</td></tr>
+</table>
+<p>Penalty cards cannot be stacked: if you are hit with a +2 or +4, you simply draw and lose your turn.</p>
+<h3>Shouting UNO</h3>
+<p>When you are down to <b>one card</b> you must call UNO. Press the red <b>UNO!</b> button when you have two cards left (before you play) or straight after you play down to one. If another player notices you have one card and have not called, they press <b>Catch!</b> and you draw 2 penalty cards. The chance to catch you ends as soon as the next player makes a move.</p>
+<h3>Winning</h3>
+<p>The first player with no cards left wins the round. In a real game, winners also score points from the cards left in opponents' hands (number cards face value, Skip, Reverse and Draw Two 20 each, wilds 50 each). This app does not keep score, so play to a number you agree on.</p>
+<h3>Tips</h3>
+<ul>
+<li>Keep wild cards for when you are stuck.</li>
+<li>Change to the colour you hold most of.</li>
+<li>Dump high-value action cards early, and watch players with few cards.</li>
+</ul>
+<h3>Playing online</h3>
+<p>One person creates a room and shares the 4-letter code, or the invite link. Everyone else joins with the code. The room creator can add computer players and press Start. If you lose connection, reload the page: you rejoin your seat automatically, and a computer plays for you while you are away.</p>
+</template>
+
+<script>
+const COLORS=['R','Y','G','B'];
+const CN={R:'Red',Y:'Yellow',G:'Green',B:'Blue'};
+const CH={R:'#d72b2b',Y:'#e8a900',G:'#2b9a45',B:'#1f6fd6'};
+const SYM={S:'⊘',R:'⇄',D:'+2',W:'★',F:'+4'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me={sec:'',name:''};
+try{me.sec=localStorage.getItem('lc-sec')||''}catch(e){}
+if(!me.sec){me.sec=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('lc-sec',me.sec)}catch(e){}}
+try{me.name=localStorage.getItem('lc-name')||''}catch(e){}
+let V=null,isHost=false,code='',pickCard=null,toastT;
+
+/* ---------- rules (mirrors the server; the server is the referee) ---------- */
+function fits(card,hand,top,color,drawn){
+ if(drawn!=null&&card.id!==drawn)return false;
+ if(card.c==='W'){return card.v==='W'||!hand.some(x=>x.c===color);}
+ return card.c===color||card.v===top.v;}
+
+/* ---------- networking ---------- */
+let ws=null,leaving=false,retry=0,retryT;
+function wsUrl(){return(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';}
+function wsSend(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));}
+function connect(first){
+ leaving=false;clearTimeout(retryT);
+ try{ws&&ws.close()}catch(e){}
+ const sock=new WebSocket(wsUrl());ws=sock;
+ sock.onopen=()=>{retry=0;if(first)wsSend(first);else if(code)wsSend({t:'join',code,name:me.name,id:me.sec});};
+ sock.onmessage=e=>{
+  let d;try{d=JSON.parse(e.data)}catch(x){return;}
+  if(d.t==='state'){V=d.v;code=V.code;render();}
+  else if(d.t==='error'){toast(d.msg);if(!V){leaving=true;try{sock.close()}catch(x){}}}
+  else if(d.t==='closed'){toast('You were removed from the room, or the room closed.');leave(true);}};
+ sock.onclose=()=>{
+  if(ws!==sock)return;
+  if(leaving||!V){ws=null;return;}
+  toast('Connection lost. Reconnecting...');
+  retryT=setTimeout(()=>connect(),Math.min(1000*Math.pow(2,retry++),8000));};}
+function getName(){
+ const n=$('name').value.trim().slice(0,14);if(!n){toast('Please type your name first.');$('name').focus();return null;}
+ me.name=n;try{localStorage.setItem('lc-name',n)}catch(e){}return n;}
+function createRoom(){if(!getName())return;connect({t:'create',name:me.name,id:me.sec});}
+function joinRoom(){
+ if(!getName())return;
+ const c=$('joincode').value.trim().toUpperCase();if(c.length!==4){toast('Enter the 4-letter room code.');return;}
+ connect({t:'join',code:c,name:me.name,id:me.sec});}
+function leave(silent){
+ leaving=true;clearTimeout(retryT);
+ if(!silent)wsSend({t:'leave'});
+ try{ws&&ws.close()}catch(e){}
+ ws=null;V=null;code='';pickCard=null;closeOverlay();render();}
+function doAct(a){wsSend({t:'act',a});}
+function hostAct(a){wsSend({t:'host',a});}
+
+/* ---------- rendering ---------- */
+function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600);}
+function cardHTML(c,cls){
+ const sym=SYM[c.v]||c.v;
+ return'<button class="card c'+c.c+' '+(cls||'')+'" data-id="'+c.id+'" aria-label="'+(c.c==='W'?'Wild':CN[c.c])+' '+esc(sym)+'">'+
+  '<span class="cn tl">'+(c.c==='W'?'':c.c)+'</span><span class="oval"><span class="big">'+esc(sym)+'</span></span><span class="cn br">'+(c.c==='W'?'':c.c)+'</span></button>';}
+function backHTML(cls){return'<span class="card back '+(cls||'')+'"></span>';}
+function show(id){['welcome','lobby','game'].forEach(x=>$(x).classList.toggle('hidden',x!==id));}
+function render(){
+ isHost=!!V&&V.host===V.you;
+ if(!V){show('welcome');return;}
+ if(V.phase==='lobby')renderLobby();else renderGame();}
+function renderLobby(){
+ show('lobby');$('lcode').textContent=V.code;
+ $('plist').innerHTML=V.players.map((p,i)=>'<li><span>'+esc(p.name)+(i===0?' (host)':'')+(p.bot?'<span class="tag b">COMPUTER</span>':'')+(p.id===V.you?' - you':'')+'</span>'+
+  (isHost&&i>0?'<button class="mini-btn" data-rm="'+esc(p.id)+'">Remove</button>':'')+'</li>').join('');
+ $('hostbtns').classList.toggle('hidden',!isHost);
+ $('addbot').disabled=V.players.length>=6;
+ $('start').disabled=V.players.length<2;
+ $('waiting').textContent=isHost?(V.players.length<2?'Add a computer player or wait for a friend to join.':'Ready when you are.'):'Waiting for the host to start the game...';}
+function renderGame(){
+ show('game');$('gcode').textContent=V.code;
+ const ps=V.players,mi=ps.findIndex(p=>p.id===V.you),n=ps.length,cur=ps[V.cur];
+ const myTurn=V.phase==='play'&&mi===V.cur;
+ let oh='';
+ for(let k=1;k<n;k++){const i=(mi+k)%n,p=ps[i];
+  const stack=Array.from({length:Math.min(p.n,8)},()=>backHTML('mini')).join('');
+  oh+='<div class="opp'+(V.phase==='play'&&i===V.cur?' active':'')+'"><div class="nm">'+esc(p.name)+'</div><div class="cards">'+stack+'</div><div>'+p.n+' card'+(p.n===1?'':'s')+
+   (p.n===1?'<span class="tag">UNO</span>':'')+(p.bot?'<span class="tag b">CPU</span>':'')+(p.away?'<span class="tag b">AWAY</span>':'')+'</div>'+
+   (isHost&&!p.bot&&V.phase==='play'?'<button class="mini-btn" data-bot="'+esc(p.id)+'">Let computer play for them</button>':'')+'</div>';}
+ $('opps').innerHTML=oh;
+ const canDraw=myTurn&&V.drawn==null;
+ $('center').innerHTML='<div class="pile'+(canDraw?'':' off')+'" id="pile" title="Draw a card">'+backHTML('')+'<div class="info">'+V.deckN+' left</div></div>'+
+  '<div><div class="discard" style="--ring:'+CH[V.color]+'">'+(V.top?cardHTML(V.top,'').replace('<button','<span').replace('</button>','</span>'):'')+'</div><div class="info">'+CN[V.color]+' in play '+(V.dir===1?'↻':'↺')+'</div></div>';
+ $('status').textContent=V.phase==='over'?'':myTurn?(V.drawn!=null?'Play the card you drew, or pass.':'Your turn: play a card or draw.'):cur.name+"'s turn";
+ let act='';
+ if(V.phase==='play'){
+  act+='<button class="btn uno" data-a="uno"'+(V.hand.length>2?' disabled':'')+'>UNO!</button>';
+  if(V.vuln&&V.vuln!==V.you){const v=ps.find(p=>p.id===V.vuln);act+='<button class="btn catch" data-a="catch">Catch '+esc(v?v.name:'')+'!</button>';}
+  if(myTurn&&V.drawn!=null)act+='<button class="btn" data-a="pass">Pass</button>';}
+ $('actions').innerHTML=act;
+ $('hand').innerHTML=V.hand.map(c=>{const ok=myTurn&&fits(c,V.hand,V.top,V.color,V.drawn);return cardHTML(c,ok?'play':'dim');}).join('');
+ $('log').innerHTML=V.log.map(esc).join('<br>');
+ if(V.phase==='over'){
+  const w=ps.find(p=>p.id===V.winner);
+  openOverlay('<div class="modal"><h2>'+(V.winner===V.you?'You win! 🎉':esc(w?w.name:'Someone')+' wins!')+'</h2><p>Cards left: '+ps.map(p=>esc(p.name)+' '+p.n).join(', ')+'</p>'+
+   (isHost?'<button class="btn big" id="again">Back to lobby</button>':'<p class="info">Waiting for the host...</p>')+' <button class="btn alt" data-leave>Leave</button></div>');
+ }else if(!pickCard)closeOverlay();}
+function openOverlay(h){const o=$('overlay');o.innerHTML=h;o.classList.remove('hidden');}
+function closeOverlay(){$('overlay').classList.add('hidden');$('overlay').innerHTML='';}
+function showRules(){openOverlay('<div class="modal rules" style="text-align:left">'+$('rulesT').innerHTML+'<div style="text-align:center;margin-top:14px"><button class="btn big" id="closeRules">Got it</button></div></div>');}
+function askColor(){
+ openOverlay('<div class="modal"><h2>Choose a colour</h2><div class="colors">'+COLORS.map(c=>'<button data-color="'+c+'" style="background:'+CH[c]+'">'+CN[c]+'</button>').join('')+'</div><p><button class="btn alt" id="cancelPick">Cancel</button></p></div>');}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button,#pile');if(!t)return;
+ if(t.id==='create')createRoom();
+ else if(t.id==='join')joinRoom();
+ else if(t.id==='addbot'&&isHost)hostAct({k:'addbot'});
+ else if(t.id==='start'&&isHost)hostAct({k:'start'});
+ else if(t.id==='again'&&isHost)hostAct({k:'again'});
+ else if(t.id==='invite'){const link=location.origin+'/?room='+V.code;
+  try{navigator.clipboard.writeText(link).then(()=>toast('Invite link copied!'),()=>toast(link))}catch(x){toast(link)}}
+ else if(t.dataset.rm&&isHost)hostAct({k:'remove',id:t.dataset.rm});
+ else if(t.dataset.bot&&isHost)hostAct({k:'tobot',id:t.dataset.bot});
+else if('rules' in t.dataset)showRules();
+ else if(t.id==='closeRules')closeOverlay();
+ else if('leave' in t.dataset)leave();
+ else if(t.id==='pile'){if(V&&V.phase==='play'&&V.players[V.cur].id===V.you&&V.drawn==null)doAct({k:'draw'});else toast("You can't draw right now.");}
+ else if(t.dataset.a)doAct({k:t.dataset.a});
+ else if(t.dataset.color&&pickCard!=null){const id=pickCard;pickCard=null;closeOverlay();doAct({k:'play',id,color:t.dataset.color});}
+ else if(t.id==='cancelPick'){pickCard=null;closeOverlay();}
+ else if(t.closest('#hand')&&t.dataset.id){
+  if(!V||V.phase!=='play')return;
+  const c=V.hand.find(x=>String(x.id)===t.dataset.id);if(!c)return;
+  if(V.players[V.cur].id!==V.you){toast('Wait for your turn.');return;}
+  if(!fits(c,V.hand,V.top,V.color,V.drawn)){toast(c.v==='F'?'Wild Draw Four only when you have no card of the current colour.':'That card does not match.');return;}
+  if(c.c==='W'){pickCard=c.id;askColor();}else doAct({k:'play',id:c.id});}
+});
+$('rulesInline').innerHTML=$('rulesT').innerHTML;
+$('name').value=me.name;
+try{const r=new URLSearchParams(location.search).get('room');if(r){$('joincode').value=r.slice(0,4).toUpperCase();if(me.name)$('join').focus();else $('name').focus();}}catch(e){}
+render();
+</script>
+</body>
+</html>

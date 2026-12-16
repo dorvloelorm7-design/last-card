@@ -1,0 +1,294 @@
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+
+const PORT = process.env.PORT || 3000;
+const MAX_ROOMS = 500;
+const MAX_PLAYERS = 6;
+const COLORS = ['R', 'Y', 'G', 'B'];
+const CN = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
+const BOT_NAMES = ['Robo', 'Zippy', 'Nova', 'Pixel', 'Turbo', 'Echo'];
+const rooms = new Map();
+
+/* ---------------- rules helpers ---------------- */
+function makeDeck() {
+  const d = []; let id = 0;
+  for (const c of COLORS) {
+    d.push({ id: id++, c, v: '0' });
+    for (let n = 1; n <= 9; n++) for (let k = 0; k < 2; k++) d.push({ id: id++, c, v: String(n) });
+    for (const v of ['S', 'R', 'D']) for (let k = 0; k < 2; k++) d.push({ id: id++, c, v });
+  }
+  for (let k = 0; k < 4; k++) { d.push({ id: id++, c: 'W', v: 'W' }); d.push({ id: id++, c: 'W', v: 'F' }); }
+  return d;
+}
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function fits(card, hand, top, color, drawn) {
+  if (drawn != null && card.id !== drawn) return false;
+  if (card.c === 'W') return card.v === 'W' || !hand.some(x => x.c === color);
+  return card.c === color || card.v === top.v;
+}
+const rid = n => crypto.randomBytes(n).toString('hex');
+const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14);
+
+/* ---------------- room ---------------- */
+class Room {
+  constructor(code) {
+    this.code = code; this.players = []; this.phase = 'lobby'; this.hostId = null;
+    this.deck = []; this.discard = []; this.cur = 0; this.dir = 1; this.color = null;
+    this.drawn = null; this.vuln = null; this.winner = null; this.log = [];
+    this.botT = null; this.dieT = null; this.touched = Date.now();
+  }
+  glog(s) { this.log.push(s); if (this.log.length > 30) this.log.shift(); }
+  humans() { return this.players.filter(p => !p.bot); }
+  connected() { return this.players.filter(p => !p.bot && p.ws); }
+  addPlayer(name, sec, ws) {
+    const p = { id: rid(4), sec, name, bot: false, hand: [], uno: false, ws, dropT: null };
+    this.players.push(p); if (!this.hostId) this.hostId = p.id; return p;
+  }
+  ensureHost() {
+    const h = this.players.find(p => p.id === this.hostId && !p.bot);
+    if (h && (h.ws || !this.connected().length)) return;
+    const n = this.connected()[0] || this.humans()[0];
+    this.hostId = n ? n.id : null;
+  }
+  removePlayer(p) {
+    clearTimeout(p.dropT);
+    const i = this.players.indexOf(p); if (i < 0) return;
+    if (this.phase === 'lobby') this.players.splice(i, 1);
+    else { p.bot = true; p.ws = null; if (!/\(bot\)$/.test(p.name)) p.name += ' (bot)'; }
+    this.ensureHost(); this.afterChange();
+  }
+  afterChange() {
+    if (!this.connected().length) {
+      clearTimeout(this.botT);
+      clearTimeout(this.dieT);
+      this.dieT = setTimeout(() => this.destroy(), 3 * 60 * 1000);
+      return;
+    }
+    clearTimeout(this.dieT);
+    this.broadcast(); this.scheduleBot();
+  }
+  destroy() {
+    clearTimeout(this.botT); clearTimeout(this.dieT);
+    this.players.forEach(p => { clearTimeout(p.dropT); if (p.ws) { try { p.ws.send(JSON.stringify({ t: 'closed' })); } catch (e) {} p.ws.room = null; p.ws.p = null; } });
+    rooms.delete(this.code);
+  }
+  view(p) {
+    return {
+      you: p.id, phase: this.phase, code: this.code, host: this.hostId,
+      players: this.players.map(q => ({ id: q.id, name: q.name, bot: q.bot, n: q.hand.length, uno: q.uno, away: !q.bot && !q.ws })),
+      top: this.discard[this.discard.length - 1] || null, color: this.color, cur: this.cur, dir: this.dir,
+      deckN: this.deck.length, log: this.log.slice(-5), winner: this.winner, vuln: this.vuln,
+      drawn: this.cur < this.players.length && this.players[this.cur] === p ? this.drawn : null,
+      hand: p.hand
+    };
+  }
+  broadcast() {
+    this.touched = Date.now();
+    for (const p of this.players) if (p.ws && p.ws.readyState === 1) {
+      try { p.ws.send(JSON.stringify({ t: 'state', v: this.view(p) })); } catch (e) {}
+    }
+  }
+  start() {
+    const ps = this.players; if (ps.length < 2) return;
+    this.deck = shuffle(makeDeck()); ps.forEach(p => { p.hand = []; p.uno = false; });
+    for (let i = 0; i < 7; i++) ps.forEach(p => p.hand.push(this.deck.pop()));
+    const i = this.deck.findIndex(x => /^\d$/.test(x.v));
+    const c = this.deck.splice(i, 1)[0];
+    this.discard = [c]; this.color = c.c; this.cur = crypto.randomInt(ps.length); this.dir = 1;
+    this.drawn = null; this.vuln = null; this.winner = null; this.phase = 'play'; this.log = [];
+    this.glog('Game started. ' + ps[this.cur].name + ' goes first.');
+    this.afterChange();
+  }
+  drawCards(p, n) {
+    let last = null;
+    for (let i = 0; i < n; i++) {
+      if (!this.deck.length) { const top = this.discard.pop(); this.deck = shuffle(this.discard); this.discard = [top]; }
+      if (!this.deck.length) break;
+      last = this.deck.pop(); p.hand.push(last);
+    }
+    p.uno = false; return last;
+  }
+  nextIdx(from, steps) { const n = this.players.length; return (((from + this.dir * steps) % n) + n) % n; }
+  canPlay(card, p) { return fits(card, p.hand, this.discard[this.discard.length - 1], this.color, this.drawn); }
+  act(p, a) {
+    if (this.phase !== 'play' || !a || typeof a !== 'object') return;
+    const pi = this.players.indexOf(p); if (pi < 0) return;
+    if (a.k === 'uno') {
+      if (p.hand.length <= 2) { p.uno = true; if (this.vuln === p.id) this.vuln = null; this.glog(p.name + ' calls UNO!'); }
+    } else if (a.k === 'catch') {
+      const v = this.players.find(x => x.id === this.vuln);
+      if (v && v !== p) { this.drawCards(v, 2); this.glog(p.name + ' caught ' + v.name + ' without calling UNO! +2 cards.'); this.vuln = null; }
+      else return;
+    } else if (pi === this.cur) {
+      if (a.k === 'play') {
+        const card = p.hand.find(c => c.id === a.id);
+        if (!card || !this.canPlay(card, p)) return;
+        if (card.c === 'W' && !COLORS.includes(a.color)) return;
+        p.hand = p.hand.filter(c => c.id !== card.id); this.discard.push(card);
+        this.color = card.c === 'W' ? a.color : card.c; this.drawn = null; this.vuln = null;
+        const nm = { S: 'Skip', R: 'Reverse', D: 'Draw Two', W: 'Wild', F: 'Wild Draw Four' }[card.v] || card.v;
+        this.glog(p.name + ' played ' + (card.c === 'W' ? '' : CN[card.c] + ' ') + nm + (card.c === 'W' ? ' (' + CN[a.color] + ')' : '') + '.');
+        if (p.hand.length === 0) { this.phase = 'over'; this.winner = p.id; this.glog(p.name + ' wins!'); this.afterChange(); return; }
+        if (p.hand.length === 1 && !p.uno) this.vuln = p.id;
+        let step = 1;
+        if (card.v === 'R') { if (this.players.length === 2) step = 2; else this.dir *= -1; }
+        else if (card.v === 'S') step = 2;
+        else if (card.v === 'D' || card.v === 'F') {
+          const vic = this.players[this.nextIdx(this.cur, 1)];
+          const k = card.v === 'D' ? 2 : 4; this.drawCards(vic, k); this.glog(vic.name + ' draws ' + k + '.'); step = 2;
+        }
+        this.cur = this.nextIdx(this.cur, step);
+      } else if (a.k === 'draw') {
+        if (this.drawn != null) return;
+        this.vuln = null;
+        const c = this.drawCards(p, 1);
+        if (c && this.canPlay(c, p)) { this.drawn = c.id; this.glog(p.name + ' drew a card.'); }
+        else { this.glog(p.name + ' drew a card and passed.'); this.cur = this.nextIdx(this.cur, 1); }
+      } else if (a.k === 'pass') {
+        if (this.drawn == null) return;
+        this.drawn = null; this.glog(p.name + ' passed.'); this.cur = this.nextIdx(this.cur, 1);
+      } else return;
+    } else return;
+    this.afterChange();
+  }
+  scheduleBot() {
+    clearTimeout(this.botT);
+    if (this.phase !== 'play') return;
+    const p = this.players[this.cur]; if (!p) return;
+    const away = !p.bot && !p.ws;
+    if (!p.bot && !away) return;
+    this.botT = setTimeout(() => this.botMove(), away ? 5000 : 1100 + Math.random() * 700);
+  }
+  botMove() {
+    if (this.phase !== 'play') return;
+    const p = this.players[this.cur]; if (!p || (!p.bot && p.ws)) return;
+    if (this.vuln) {
+      const v = this.players.find(x => x.id === this.vuln);
+      if (v && !v.bot && v.ws && Math.random() < 0.4) { this.act(p, { k: 'catch' }); return; }
+    }
+    const ok = p.hand.filter(c => this.canPlay(c, p));
+    if (!ok.length) { this.act(p, { k: this.drawn == null ? 'draw' : 'pass' }); return; }
+    const rank = c => c.c !== 'W' ? 0 : c.v === 'W' ? 1 : 2;
+    const best = Math.min(...ok.map(rank));
+    const pool = ok.filter(c => rank(c) === best);
+    const card = pool[crypto.randomInt(pool.length)];
+    const cnt = { R: 0, Y: 0, G: 0, B: 0 }; p.hand.forEach(c => { if (cnt[c.c] != null) cnt[c.c]++; });
+    const color = COLORS.slice().sort((a, b) => cnt[b] - cnt[a])[0];
+    if (p.hand.length === 2 && Math.random() < 0.85) this.act(p, { k: 'uno' });
+    this.act(p, { k: 'play', id: card.id, color });
+  }
+}
+
+/* ---------------- message handling ---------------- */
+function reply(ws, o) { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} }
+function newCode() {
+  const L = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+  for (let t = 0; t < 50; t++) {
+    let c = ''; for (let i = 0; i < 4; i++) c += L[crypto.randomInt(L.length)];
+    if (!rooms.has(c)) return c;
+  }
+  return null;
+}
+function detach(ws, explicit) {
+  const room = ws.room, p = ws.p;
+  ws.room = null; ws.p = null;
+  if (!room || !p) return;
+  if (p.ws === ws) p.ws = null;
+  if (explicit) { room.removePlayer(p); return; }
+  if (p.ws) return; // already re-attached by a newer socket
+  clearTimeout(p.dropT);
+  p.dropT = setTimeout(() => { if (!p.ws) room.removePlayer(p); }, 90 * 1000);
+  room.ensureHost(); room.afterChange();
+}
+function handle(ws, m) {
+  if (m.t === 'create' || m.t === 'join') {
+    const name = cleanName(m.name), sec = String(m.id || '');
+    if (!name) return reply(ws, { t: 'error', msg: 'Please enter a name.' });
+    if (sec.length < 8 || sec.length > 64) return reply(ws, { t: 'error', msg: 'Bad session.' });
+    if (ws.room) detach(ws, true);
+    let room, p;
+    if (m.t === 'create') {
+      if (rooms.size >= MAX_ROOMS) return reply(ws, { t: 'error', msg: 'Server is busy. Try again later.' });
+      const code = newCode(); if (!code) return reply(ws, { t: 'error', msg: 'Server is busy.' });
+      room = new Room(code); rooms.set(code, room); p = room.addPlayer(name, sec, ws);
+    } else {
+      const code = String(m.code || '').toUpperCase().trim();
+      room = rooms.get(code);
+      if (!room) return reply(ws, { t: 'error', msg: 'No room found with that code.' });
+      p = room.players.find(q => !q.bot && q.sec === sec);
+      if (p) { clearTimeout(p.dropT); if (p.ws && p.ws !== ws) { const old = p.ws; old.room = null; old.p = null; try { old.close(); } catch (e) {} } p.ws = ws; }
+      else if (room.phase === 'lobby' && room.players.length < MAX_PLAYERS) p = room.addPlayer(name, sec, ws);
+      else return reply(ws, { t: 'error', msg: room.phase === 'lobby' ? 'That room is full.' : 'That game has already started.' });
+    }
+    ws.room = room; ws.p = p; room.ensureHost(); room.afterChange();
+    return;
+  }
+  const room = ws.room, p = ws.p;
+  if (!room || !p) return;
+  if (m.t === 'leave') { detach(ws, true); return; }
+  if (m.t === 'act') { room.act(p, m.a); return; }
+  if (m.t === 'host' && m.a && p.id === room.hostId) {
+    const a = m.a;
+    if (a.k === 'addbot' && room.phase === 'lobby' && room.players.length < MAX_PLAYERS) {
+      const used = room.players.map(q => q.name);
+      const nm = BOT_NAMES.find(x => !used.includes(x)) || 'Bot' + room.players.length;
+      room.players.push({ id: rid(4), sec: null, name: nm, bot: true, hand: [], uno: false, ws: null, dropT: null });
+      room.afterChange();
+    } else if (a.k === 'remove' && room.phase === 'lobby') {
+      const q = room.players.find(x => x.id === a.id);
+      if (q && q !== p) {
+        room.players.splice(room.players.indexOf(q), 1);
+        if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; }
+        room.afterChange();
+      }
+    } else if (a.k === 'start' && room.phase === 'lobby') room.start();
+    else if (a.k === 'again' && room.phase === 'over') { room.phase = 'lobby'; room.players.forEach(q => q.hand = []); room.log = []; room.afterChange(); }
+    else if (a.k === 'tobot' && room.phase === 'play') {
+      const q = room.players.find(x => x.id === a.id);
+      if (q && !q.bot && q !== p) { q.bot = true; q.name += ' (bot)'; if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; q.ws = null; } room.afterChange(); }
+    }
+  }
+}
+
+/* ---------------- http + websocket ---------------- */
+const INDEX = path.join(__dirname, 'public', 'index.html');
+const server = http.createServer((req, res) => {
+  const url = (req.url || '/').split('?')[0];
+  if (url === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
+  if (url === '/' || url === '/index.html') {
+    fs.readFile(INDEX, (err, buf) => {
+      if (err) { res.writeHead(500); return res.end('Server error'); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      res.end(buf);
+    });
+    return;
+  }
+  res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found');
+});
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
+wss.on('connection', ws => {
+  ws.alive = true; ws.room = null; ws.p = null; ws.msgs = 0;
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', data => {
+    if (++ws.msgs > 40) return; // flood guard (reset every second)
+    let m; try { m = JSON.parse(data.toString()); } catch (e) { return; }
+    if (!m || typeof m !== 'object') return;
+    try { handle(ws, m); } catch (e) { console.error('handler error', e); }
+  });
+  ws.on('close', () => detach(ws, false));
+  ws.on('error', () => {});
+});
+setInterval(() => { wss.clients.forEach(ws => { ws.msgs = 0; }); }, 1000);
+setInterval(() => {
+  wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; try { ws.ping(); } catch (e) {} });
+  const now = Date.now();
+  for (const r of rooms.values()) if (now - r.touched > 6 * 60 * 60 * 1000) r.destroy();
+}, 30000);
+server.listen(PORT, () => console.log('Last Card listening on port ' + PORT));

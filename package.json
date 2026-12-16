@@ -1,0 +1,9 @@
+{
+  "name": "last-card",
+  "version": "1.0.0",
+  "description": "Multiplayer Uno-style card game (Node + WebSocket)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
