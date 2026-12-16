@@ -8,6 +8,7 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const MAX_ROOMS = 500;
 const MAX_PLAYERS = 6;
+const TRACKS = 5; // number of background songs; clients know the names
 const COLORS = ['R', 'Y', 'G', 'B'];
 const CN = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
 const BOT_NAMES = ['Robo', 'Zippy', 'Nova', 'Pixel', 'Turbo', 'Echo'];
@@ -42,7 +43,7 @@ class Room {
     this.code = code; this.players = []; this.phase = 'lobby'; this.hostId = null;
     this.deck = []; this.discard = []; this.cur = 0; this.dir = 1; this.color = null;
     this.drawn = null; this.vuln = null; this.winner = null; this.log = [];
-    this.botT = null; this.dieT = null; this.touched = Date.now();
+    this.botT = null; this.dieT = null; this.touched = Date.now(); this.track = 0;
   }
   glog(s) { this.log.push(s); if (this.log.length > 30) this.log.shift(); }
   humans() { return this.players.filter(p => !p.bot); }
@@ -81,7 +82,7 @@ class Room {
   }
   view(p) {
     return {
-      you: p.id, phase: this.phase, code: this.code, host: this.hostId,
+      you: p.id, phase: this.phase, code: this.code, host: this.hostId, track: this.track,
       players: this.players.map(q => ({ id: q.id, name: q.name, bot: q.bot, n: q.hand.length, uno: q.uno, away: !q.bot && !q.ws })),
       top: this.discard[this.discard.length - 1] || null, color: this.color, cur: this.cur, dir: this.dir,
       deckN: this.deck.length, log: this.log.slice(-5), winner: this.winner, vuln: this.vuln,
@@ -248,6 +249,9 @@ function handle(ws, m) {
         if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; }
         room.afterChange();
       }
+    } else if (a.k === 'track') {
+      const i = Number(a.i) | 0;
+      if (i >= 0 && i < TRACKS && i !== room.track) { room.track = i; room.afterChange(); }
     } else if (a.k === 'start' && room.phase === 'lobby') room.start();
     else if (a.k === 'again' && room.phase === 'over') { room.phase = 'lobby'; room.players.forEach(q => q.hand = []); room.log = []; room.afterChange(); }
     else if (a.k === 'tobot' && room.phase === 'play') {
