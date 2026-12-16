@@ -32,12 +32,16 @@ function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-function fits(card, hand, top, color, drawn) {
+function fits(card, hand, top, color, drawn, pend) {
+  if (pend) return card.v === pend.v; // stacking: only the same penalty card may answer
   if (drawn != null && card.id !== drawn) return false;
   if (card.c === 'W') return card.v === 'W' || !hand.some(x => x.c === color);
   return card.c === color || card.v === top.v;
 }
 const rid = n => crypto.randomBytes(n).toString('hex');
+const cleanChat = s => String(s || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+const cleanAv = a => (a && Number.isInteger(a.f) && Number.isInteger(a.c) && a.f >= 0 && a.f < 8 && a.c >= 0 && a.c < 8) ? { f: a.f, c: a.c } : null;
+const cardPts = c => c.c === 'W' ? 50 : /^\d$/.test(c.v) ? +c.v : 20;
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14);
 
 /* ---------------- room ---------------- */
@@ -47,12 +51,14 @@ class Room {
     this.deck = []; this.discard = []; this.cur = 0; this.dir = 1; this.color = null;
     this.drawn = null; this.vuln = null; this.winner = null; this.log = [];
     this.botT = null; this.dieT = null; this.touched = Date.now(); this.track = 0; this.theme = 0;
+    this.rules = { stack: false, jump: false, swap: false, score: false, goal: 200, timer: 0 };
+    this.pend = null; this.tT = null; this.tKey = ''; this.tEnd = 0; this.roundPts = 0; this.matchWin = null;
   }
   glog(s) { this.log.push(s); if (this.log.length > 30) this.log.shift(); }
   humans() { return this.players.filter(p => !p.bot); }
   connected() { return this.players.filter(p => !p.bot && p.ws); }
-  addPlayer(name, sec, ws) {
-    const p = { id: rid(4), sec, name, bot: false, hand: [], uno: false, ws, dropT: null };
+  addPlayer(name, sec, ws, av) {
+    const p = { id: rid(4), sec, name, bot: false, hand: [], uno: false, ws, dropT: null, score: 0, av: av || null };
     this.players.push(p); if (!this.hostId) this.hostId = p.id; return p;
   }
   ensureHost() {
@@ -70,7 +76,7 @@ class Room {
   }
   afterChange() {
     if (!this.connected().length) {
-      clearTimeout(this.botT);
+      clearTimeout(this.botT); clearTimeout(this.tT);
       clearTimeout(this.dieT);
       this.dieT = setTimeout(() => this.destroy(), 3 * 60 * 1000);
       return;
@@ -79,14 +85,15 @@ class Room {
     this.broadcast(); this.scheduleBot();
   }
   destroy() {
-    clearTimeout(this.botT); clearTimeout(this.dieT);
+    clearTimeout(this.botT); clearTimeout(this.dieT); clearTimeout(this.tT);
     this.players.forEach(p => { clearTimeout(p.dropT); if (p.ws) { try { p.ws.send(JSON.stringify({ t: 'closed' })); } catch (e) {} p.ws.room = null; p.ws.p = null; } });
     rooms.delete(this.code);
   }
   view(p) {
     return {
-      you: p.id, phase: this.phase, code: this.code, host: this.hostId, track: this.track, theme: this.theme,
-      players: this.players.map(q => ({ id: q.id, name: q.name, bot: q.bot, n: q.hand.length, uno: q.uno, away: !q.bot && !q.ws })),
+      you: p.id, phase: this.phase, code: this.code, host: this.hostId, track: this.track, theme: this.theme, rules: this.rules, pend: this.pend, roundPts: this.roundPts, matchWin: this.matchWin,
+      tleft: this.rules.timer && this.tEnd && this.phase === 'play' ? Math.max(0, this.tEnd - Date.now()) : null,
+      players: this.players.map(q => ({ id: q.id, name: q.name, bot: q.bot, n: q.hand.length, uno: q.uno, away: !q.bot && !q.ws, score: q.score || 0, av: q.av || null })),
       top: this.discard[this.discard.length - 1] || null, color: this.color, cur: this.cur, dir: this.dir,
       deckN: this.deck.length, log: this.log.slice(-5), winner: this.winner, vuln: this.vuln,
       drawn: this.cur < this.players.length && this.players[this.cur] === p ? this.drawn : null,
@@ -101,7 +108,9 @@ class Room {
   }
   start() {
     const ps = this.players; if (ps.length < 2) return;
-    this.deck = shuffle(makeDeck(ps.length > 6 ? 2 : 1)); // 7+ players play with two decks ps.forEach(p => { p.hand = []; p.uno = false; });
+    this.deck = shuffle(makeDeck(ps.length > 6 ? 2 : 1)); // 7+ players play with two decks
+    ps.forEach(p => { p.hand = []; p.uno = false; });
+    this.pend = null; this.tKey = ''; this.tEnd = 0; this.roundPts = 0;
     for (let i = 0; i < 7; i++) ps.forEach(p => p.hand.push(this.deck.pop()));
     const i = this.deck.findIndex(x => /^\d$/.test(x.v));
     const c = this.deck.splice(i, 1)[0];
@@ -120,7 +129,7 @@ class Room {
     p.uno = false; return last;
   }
   nextIdx(from, steps) { const n = this.players.length; return (((from + this.dir * steps) % n) + n) % n; }
-  canPlay(card, p) { return fits(card, p.hand, this.discard[this.discard.length - 1], this.color, this.drawn); }
+  canPlay(card, p) { return fits(card, p.hand, this.discard[this.discard.length - 1], this.color, this.drawn, this.pend); }
   act(p, a) {
     if (this.phase !== 'play' || !a || typeof a !== 'object') return;
     const pi = this.players.indexOf(p); if (pi < 0) return;
@@ -130,31 +139,64 @@ class Room {
       const v = this.players.find(x => x.id === this.vuln);
       if (v && v !== p) { this.drawCards(v, 2); this.glog(p.name + ' caught ' + v.name + ' without calling UNO! +2 cards.'); this.vuln = null; }
       else return;
+    } else if (a.k === 'play' && pi !== this.cur && this.rules.jump && !this.pend) {
+      const top = this.discard[this.discard.length - 1], card = p.hand.find(c => c.id === a.id);
+      if (!card || card.c === 'W' || card.c !== top.c || card.v !== top.v) return;
+      this.cur = pi; this.drawn = null; this.glog(p.name + ' jumps in!');
+      return this.act(p, a);
     } else if (pi === this.cur) {
       if (a.k === 'play') {
         const card = p.hand.find(c => c.id === a.id);
         if (!card || !this.canPlay(card, p)) return;
         if (card.c === 'W' && !COLORS.includes(a.color)) return;
+        let tgt = null;
+        if (this.rules.swap && card.v === '7' && this.players.length > 1) {
+          tgt = this.players.find(q => q.id === a.target && q !== p);
+          if (!tgt) return;
+        }
         p.hand = p.hand.filter(c => c.id !== card.id); this.discard.push(card);
         this.color = card.c === 'W' ? a.color : card.c; this.drawn = null; this.vuln = null;
         const nm = { S: 'Skip', R: 'Reverse', D: 'Draw Two', W: 'Wild', F: 'Wild Draw Four' }[card.v] || card.v;
         this.glog(p.name + ' played ' + (card.c === 'W' ? '' : CN[card.c] + ' ') + nm + (card.c === 'W' ? ' (' + CN[a.color] + ')' : '') + '.');
-        if (p.hand.length === 0) { this.phase = 'over'; this.winner = p.id; this.glog(p.name + ' wins!'); this.afterChange(); return; }
+        if (p.hand.length === 0) {
+          this.phase = 'over'; this.winner = p.id; this.pend = null; this.glog(p.name + ' wins!');
+          this.roundPts = this.players.reduce((s, q) => s + q.hand.reduce((t, c) => t + cardPts(c), 0), 0);
+          if (this.rules.score) { p.score += this.roundPts; this.glog(p.name + ' scores ' + this.roundPts + ' points.'); if (p.score >= this.rules.goal) { this.matchWin = p.id; this.glog(p.name + ' wins the match!'); } }
+          this.afterChange(); return;
+        }
+        if (this.rules.swap && card.v === '7' && tgt) {
+          [p.hand, tgt.hand] = [tgt.hand, p.hand]; p.uno = false; tgt.uno = false; this.vuln = null;
+          this.glog(p.name + ' swapped hands with ' + tgt.name + '!');
+        } else if (this.rules.swap && card.v === '0') {
+          const hs = this.players.map(q => q.hand);
+          this.players.forEach((q, i) => { q.hand = hs[this.nextIdx(i, -1)]; q.uno = false; }); this.vuln = null;
+          this.glog('Everyone passes their hand along!');
+        }
         if (p.hand.length === 1 && !p.uno) this.vuln = p.id;
         let step = 1;
         if (card.v === 'R') { if (this.players.length === 2) step = 2; else this.dir *= -1; }
         else if (card.v === 'S') step = 2;
+        else if ((card.v === 'D' || card.v === 'F') && this.rules.stack) {
+          const k = card.v === 'D' ? 2 : 4;
+          this.pend = { v: card.v, n: (this.pend ? this.pend.n : 0) + k };
+          this.glog('Penalty stack: ' + this.pend.n + ' cards!'); step = 1;
+        }
         else if (card.v === 'D' || card.v === 'F') {
           const vic = this.players[this.nextIdx(this.cur, 1)];
           const k = card.v === 'D' ? 2 : 4; this.drawCards(vic, k); this.glog(vic.name + ' draws ' + k + '.'); step = 2;
         }
         this.cur = this.nextIdx(this.cur, step);
       } else if (a.k === 'draw') {
+        if (this.pend) {
+          this.drawCards(p, this.pend.n); this.glog(p.name + ' draws ' + this.pend.n + '.'); this.pend = null; this.vuln = null;
+          this.cur = this.nextIdx(this.cur, 1);
+        } else {
         if (this.drawn != null) return;
         this.vuln = null;
         const c = this.drawCards(p, 1);
         if (c && this.canPlay(c, p)) { this.drawn = c.id; this.glog(p.name + ' drew a card.'); }
         else { this.glog(p.name + ' drew a card and passed.'); this.cur = this.nextIdx(this.cur, 1); }
+        }
       } else if (a.k === 'pass') {
         if (this.drawn == null) return;
         this.drawn = null; this.glog(p.name + ' passed.'); this.cur = this.nextIdx(this.cur, 1);
@@ -164,16 +206,28 @@ class Room {
   }
   scheduleBot() {
     clearTimeout(this.botT);
-    if (this.phase !== 'play') return;
+    if (this.phase !== 'play') { clearTimeout(this.tT); this.tKey = ''; this.tEnd = 0; return; }
     const p = this.players[this.cur]; if (!p) return;
     const away = !p.bot && !p.ws;
-    if (!p.bot && !away) return;
+    if (!p.bot && !away) {
+      if (this.rules.timer) {
+        const key = this.cur + ':' + this.drawn + ':' + (this.pend ? this.pend.n : 0) + ':' + this.discard.length;
+        if (key !== this.tKey) {
+          clearTimeout(this.tT); this.tKey = key; this.tEnd = Date.now() + this.rules.timer * 1000;
+          this.tT = setTimeout(() => this.botMove(true), this.rules.timer * 1000);
+          this.broadcast(); // so everyone sees the fresh countdown
+        }
+      }
+      return;
+    }
+    clearTimeout(this.tT); this.tKey = ''; this.tEnd = 0;
     this.botT = setTimeout(() => this.botMove(), away ? 5000 : 1100 + Math.random() * 700);
   }
-  botMove() {
+  botMove(force) {
     if (this.phase !== 'play') return;
-    const p = this.players[this.cur]; if (!p || (!p.bot && p.ws)) return;
-    if (this.vuln) {
+    const p = this.players[this.cur]; if (!p || (!p.bot && p.ws && !force)) return;
+    if (force && !p.bot && p.ws) { this.glog(p.name + ' ran out of time.'); this.tKey = ''; }
+    if (this.vuln && !force) {
       const v = this.players.find(x => x.id === this.vuln);
       if (v && !v.bot && v.ws && Math.random() < 0.4) { this.act(p, { k: 'catch' }); return; }
     }
@@ -186,7 +240,12 @@ class Room {
     const cnt = { R: 0, Y: 0, G: 0, B: 0 }; p.hand.forEach(c => { if (cnt[c.c] != null) cnt[c.c]++; });
     const color = COLORS.slice().sort((a, b) => cnt[b] - cnt[a])[0];
     if (p.hand.length === 2 && Math.random() < 0.85) this.act(p, { k: 'uno' });
-    this.act(p, { k: 'play', id: card.id, color });
+    let target;
+    if (this.rules.swap && card.v === '7') {
+      const others = this.players.filter(q => q !== p).sort((x, y) => x.hand.length - y.hand.length);
+      target = others[0] && others[0].id;
+    }
+    this.act(p, { k: 'play', id: card.id, color, target });
   }
 }
 
@@ -221,14 +280,14 @@ function handle(ws, m) {
     if (m.t === 'create') {
       if (rooms.size >= MAX_ROOMS) return reply(ws, { t: 'error', msg: 'Server is busy. Try again later.' });
       const code = newCode(); if (!code) return reply(ws, { t: 'error', msg: 'Server is busy.' });
-      room = new Room(code); rooms.set(code, room); p = room.addPlayer(name, sec, ws);
+      room = new Room(code); rooms.set(code, room); p = room.addPlayer(name, sec, ws, cleanAv(m.av));
     } else {
       const code = String(m.code || '').toUpperCase().trim();
       room = rooms.get(code);
       if (!room) return reply(ws, { t: 'error', msg: 'No room found with that code.' });
       p = room.players.find(q => !q.bot && q.sec === sec);
-      if (p) { clearTimeout(p.dropT); if (p.ws && p.ws !== ws) { const old = p.ws; old.room = null; old.p = null; try { old.close(); } catch (e) {} } p.ws = ws; }
-      else if (room.phase === 'lobby' && room.players.length < MAX_PLAYERS) p = room.addPlayer(name, sec, ws);
+      if (p) { clearTimeout(p.dropT); if (p.ws && p.ws !== ws) { const old = p.ws; old.room = null; old.p = null; try { old.close(); } catch (e) {} } p.ws = ws; const av = cleanAv(m.av); if (av) p.av = av; }
+      else if (room.phase === 'lobby' && room.players.length < MAX_PLAYERS) p = room.addPlayer(name, sec, ws, cleanAv(m.av));
       else return reply(ws, { t: 'error', msg: room.phase === 'lobby' ? 'That room is full.' : 'That game has already started.' });
     }
     ws.room = room; ws.p = p; room.ensureHost(); room.afterChange();
@@ -237,6 +296,14 @@ function handle(ws, m) {
   const room = ws.room, p = ws.p;
   if (!room || !p) return;
   if (m.t === 'leave') { detach(ws, true); return; }
+  if (m.t === 'chat') {
+    const text = cleanChat(m.text), now = Date.now();
+    if (!text || now - (p.chatT || 0) < 900) return;
+    p.chatT = now;
+    const msg = JSON.stringify({ t: 'chat', p: p.id, name: p.name, text });
+    room.players.forEach(q => { if (q.ws && q.ws.readyState === 1) { try { q.ws.send(msg); } catch (e) {} } });
+    return;
+  }
   if (m.t === 'react') {
     const i = Number(m.i) | 0, now = Date.now();
     if (i < 0 || i > 7 || now - (p.reactT || 0) < 700) return;
@@ -251,7 +318,7 @@ function handle(ws, m) {
     if (a.k === 'addbot' && room.phase === 'lobby' && room.players.length < MAX_PLAYERS) {
       const used = room.players.map(q => q.name);
       const nm = BOT_NAMES.find(x => !used.includes(x)) || 'Bot' + room.players.length;
-      room.players.push({ id: rid(4), sec: null, name: nm, bot: true, hand: [], uno: false, ws: null, dropT: null });
+      room.players.push({ id: rid(4), sec: null, name: nm, bot: true, hand: [], uno: false, ws: null, dropT: null, score: 0, av: null });
       room.afterChange();
     } else if (a.k === 'remove' && room.phase === 'lobby') {
       const q = room.players.find(x => x.id === a.id);
@@ -260,6 +327,14 @@ function handle(ws, m) {
         if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; }
         room.afterChange();
       }
+    } else if (a.k === 'rule' && room.phase === 'lobby') {
+      const R = room.rules, n = a.n;
+      if (n === 'stack' || n === 'jump' || n === 'swap') R[n] = !!a.v;
+      else if (n === 'score') { R.score = !!a.v; room.players.forEach(q => q.score = 0); room.matchWin = null; }
+      else if (n === 'goal' && [100, 200, 300, 500].includes(+a.v)) R.goal = +a.v;
+      else if (n === 'timer' && [0, 15, 30, 60].includes(+a.v)) R.timer = +a.v;
+      else return;
+      room.afterChange();
     } else if (a.k === 'theme') {
       const i = Number(a.i) | 0;
       if (i >= 0 && i < THEMES && i !== room.theme) { room.theme = i; room.afterChange(); }
@@ -267,7 +342,7 @@ function handle(ws, m) {
       const i = Number(a.i) | 0;
       if (i >= 0 && i < TRACKS && i !== room.track) { room.track = i; room.afterChange(); }
     } else if (a.k === 'start' && room.phase === 'lobby') room.start();
-    else if (a.k === 'again' && room.phase === 'over') { room.phase = 'lobby'; room.players.forEach(q => q.hand = []); room.log = []; room.afterChange(); }
+    else if (a.k === 'again' && room.phase === 'over') { room.phase = 'lobby'; room.players.forEach(q => { q.hand = []; if (room.matchWin) q.score = 0; }); room.matchWin = null; room.pend = null; room.log = []; room.afterChange(); }
     else if (a.k === 'tobot' && room.phase === 'play') {
       const q = room.players.find(x => x.id === a.id);
       if (q && !q.bot && q !== p) { q.bot = true; q.name += ' (bot)'; if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; q.ws = null; } room.afterChange(); }
