@@ -310,6 +310,38 @@ body.picnic #picnicbg .pr{transform:translateZ(40px) rotate(var(--r,0deg));filte
 .seat .sc.pf .card.mini{box-shadow:0 1px 0 #999,0 2px 0 #777,0 4px 6px rgba(0,0,0,.5)!important}
 
 .discard .card.wset{background:var(--cc)!important;box-shadow:0 1px 0 #cfc9bb,0 2px 0 #bbb5a6,0 3px 0 #a9a393,0 10px 14px rgba(0,0,0,.5)!important}
+
+/* ===== themes ===== */
+#picnicbg .pr{display:none}#picnicbg.th0 .pr,#picnicbg .pr.on{display:block}
+body.picnic #picnicbg.thx{transition:background .5s}
+#picnicbg.th1{background:radial-gradient(ellipse at 50% 45%,#1f8a4c,#0e5a30 70%,#073a1f)}
+#picnicbg.th1 .tbl{background:radial-gradient(ellipse at 50% 48%,#2fa862,#17743f 75%);box-shadow:0 2px 0 #3a2410,0 5px 0 #2a190a,0 8px 0 #1c1006,0 11px 0 #120a04,0 30px 50px rgba(0,0,0,.65),inset 0 0 0 7px #5a3a1a,inset 0 0 0 10px #d9b24a}
+#picnicbg.th1 .tbl::after{background:radial-gradient(ellipse at 50% 48%,transparent 40%,rgba(0,40,15,.45))}
+#picnicbg.th2{background:#07031a}
+#picnicbg.th2 .tbl{background:radial-gradient(ellipse at 50% 50%,rgba(120,40,200,.35),transparent 70%),linear-gradient(rgba(0,255,230,.22) 1px,transparent 1px) 0 0/44px 44px,linear-gradient(90deg,rgba(255,0,170,.22) 1px,transparent 1px) 0 0/44px 44px,#0d0630;box-shadow:0 2px 0 #3a0a6a,0 5px 0 #240650,0 10px 0 #160338,0 0 40px #b400ff,inset 0 0 0 4px #00f0ff,inset 0 0 30px rgba(255,0,200,.5)}
+#picnicbg.th2 .tbl::after{background:radial-gradient(ellipse at 50% 48%,transparent 50%,rgba(0,0,30,.5))}
+#picnicbg.th3{background:radial-gradient(ellipse at 30% 20%,#2a1060,#0a0620 60%,#02010a)}
+#picnicbg.th3 .tbl{background:radial-gradient(ellipse at 70% 30%,rgba(255,120,220,.28),transparent 45%),radial-gradient(ellipse at 25% 70%,rgba(60,140,255,.3),transparent 50%),radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent),radial-gradient(1.5px 1.5px at 90px 80px,#fff,transparent),radial-gradient(2px 2px at 150px 40px,#cdf,transparent),#0b0b2a;background-size:auto,auto,160px 120px,160px 120px,160px 120px,auto;box-shadow:0 2px 0 #20204a,0 6px 0 #14142e,0 11px 0 #0a0a1c,0 0 50px rgba(120,100,255,.5),inset 0 0 0 4px #7c7cff}
+#picnicbg.th3 .tbl::after{background:radial-gradient(ellipse at 50% 48%,transparent 50%,rgba(0,0,20,.5))}
+#picnicbg.th4{background:linear-gradient(#5cc8f0 0,#2aa8d8 38%,#e9d08e 38%,#e9d08e 100%)}
+#picnicbg.th4 .tbl{background:repeating-linear-gradient(0deg,rgba(255,255,255,.18) 0 2px,transparent 2px 26px),radial-gradient(ellipse at 50% 30%,#f7e4a8,#e3c47a 80%);box-shadow:0 2px 0 #b99650,0 5px 0 #a58340,0 10px 0 #8d6f30,0 30px 50px rgba(0,60,90,.45),inset 0 0 0 6px #fff6dc}
+#picnicbg.th4 .tbl::after{background:radial-gradient(ellipse at 50% 48%,transparent 55%,rgba(120,80,0,.25))}
+#picnicbg.th5{background:linear-gradient(#0c1a33,#1c3358 60%,#dfeaf6 60%)}
+#picnicbg.th5 .tbl{background:repeating-linear-gradient(90deg,rgba(0,0,0,.12) 0 2px,transparent 2px 14px),repeating-linear-gradient(0deg,#9a6535 0 70px,#6e4421 70px 74px,#a56d3a 74px 144px,#6e4421 144px 148px);box-shadow:0 2px 0 #4a2c12,0 5px 0 #3a210d,0 10px 0 #2a1707,0 30px 50px rgba(0,0,0,.65),inset 0 0 0 6px #e8f0fa}
+#picnicbg.th5 .tbl::after{background:radial-gradient(ellipse at 50% 48%,transparent 45%,rgba(20,10,0,.4))}
+#picnicbg.th0 .cloth{display:block}#picnicbg:not(.th0) .cloth{display:none}
+#picnicbg.th1 .pr,#picnicbg.th2 .pr,#picnicbg.th3 .pr,#picnicbg.th4 .pr,#picnicbg.th5 .pr{display:block}
+#themeSel{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:999px;padding:4px 6px;font:inherit;font-size:.8rem;max-width:120px}
+#themeSel option,#trackSel option{color:#000}
+/* reactions */
+#reacts{position:fixed;left:6px;top:50%;transform:translateY(-50%);z-index:30;display:none;flex-direction:column;gap:2px;background:rgba(10,10,20,.55);padding:6px 3px;border-radius:999px;backdrop-filter:blur(6px)}
+body.picnic #reacts{display:flex}
+#reacts button{background:transparent;border:0;font-size:1.35rem;line-height:1;padding:3px 4px;cursor:pointer;transition:transform .12s}
+#reacts button:hover{transform:scale(1.35) translateY(-3px)}
+.rfloat{position:fixed;z-index:40;pointer-events:none;font-size:2.6rem;text-align:center;animation:rfl 2.4s ease-out forwards;text-shadow:0 4px 10px rgba(0,0,0,.5)}
+.rfloat b{display:block;font-size:.8rem;color:#fff;background:rgba(0,0,0,.55);border-radius:999px;padding:1px 8px;margin-top:-4px}
+@keyframes rfl{0%{transform:translateY(0) scale(.4);opacity:0}12%{transform:translateY(-20px) scale(1.2);opacity:1}100%{transform:translateY(-190px) scale(1);opacity:0}}
+@media (max-width:520px){#reacts button{font-size:1.05rem}#themeSel{max-width:96px}}
 </style>
 </head>
 <body>
@@ -364,7 +396,8 @@ body.picnic #picnicbg .pr{transform:translateZ(40px) rotate(var(--r,0deg));filte
 </div>
 
 </div>
-<div id="music"><button id="musicBtn" aria-pressed="false">&#9834; Off</button><select id="trackSel" aria-label="Song"></select><button id="trackNext" class="hidden" title="Next song" aria-label="Next song">&#9197;</button><input id="musicVol" type="range" min="0" max="100" value="50" aria-label="Music volume"></div>
+<div id="reacts" aria-label="Reactions"></div>
+<div id="music"><button id="musicBtn" aria-pressed="false">&#9834; Off</button><select id="themeSel" aria-label="Table theme"></select><select id="trackSel" aria-label="Song"></select><button id="trackNext" class="hidden" title="Next song" aria-label="Next song">&#9197;</button><input id="musicVol" type="range" min="0" max="100" value="50" aria-label="Music volume"></div>
 <div id="overlay" class="overlay hidden"></div>
 <div id="toast"></div>
 
@@ -435,6 +468,7 @@ function connect(first){
  sock.onmessage=e=>{
   let d;try{d=JSON.parse(e.data)}catch(x){return;}
   if(d.t==='state'){V=d.v;code=V.code;render();}
+  else if(d.t==='react'){if(window.showReact)showReact(d.p,d.i);}
   else if(d.t==='error'){toast(d.msg);if(!V){leaving=true;try{sock.close()}catch(x){}}}
   else if(d.t==='closed'){toast('You were removed from the room, or the room closed.');leave(true);}};
  sock.onclose=()=>{
@@ -469,6 +503,7 @@ function show(id){['welcome','lobby','game'].forEach(x=>$(x).classList.toggle('h
 function render(){
  isHost=!!V&&V.host===V.you;
  if(typeof syncMusic==='function')syncMusic();
+ if(typeof syncTheme==='function')syncTheme();
  if(!V||V.phase==='lobby'){const t=$('table');if(t)t.innerHTML='';}
  document.body.classList.toggle('picnic',!!V&&V.phase!=='lobby');
  if(!V){show('welcome');document.body.style.removeProperty('--tint');return;}
@@ -779,6 +814,39 @@ const Music=(()=>{
 (function(){var t=document.documentElement;function m(x,y){var w=innerWidth,h=innerHeight;t.style.setProperty('--ty3',((x/w-.5)*14).toFixed(1)+'deg');t.style.setProperty('--tx',(18-(y/h-.5)*8).toFixed(1)+'deg')}
 addEventListener('pointermove',function(e){m(e.clientX,e.clientY)},{passive:true});
 addEventListener('deviceorientation',function(e){if(e.gamma==null)return;t.style.setProperty('--ty3',Math.max(-8,Math.min(8,e.gamma/4))+'deg');t.style.setProperty('--tx',(18+Math.max(-6,Math.min(6,((e.beta||45)-45)/6)))+'deg')},{passive:true})})();
+
+/* ===== table themes + reactions ===== */
+(function(){
+ const TH=[
+  {n:'Picnic',p:['\ud83c\udf49','\ud83e\udd6a','\ud83c\udf2d','\ud83c\udf5f','\u26bd','\ud83c\udf55']},
+  {n:'Casino',p:['\ud83c\udfb2','\u2660\ufe0f','\ud83e\ude99','\u2665\ufe0f','\ud83c\udf78','\ud83d\udcb0']},
+  {n:'Neon Arcade',p:['\ud83d\udd79\ufe0f','\ud83d\udc7e','\ud83c\udfae','\u26a1','\ud83c\udfa7','\ud83d\udcbf']},
+  {n:'Outer Space',p:['\ud83d\ude80','\ud83e\ude90','\ud83d\udef8','\ud83c\udf1f','\u2604\ufe0f','\ud83d\udc7d']},
+  {n:'Beach',p:['\ud83c\udf34','\ud83e\udd65','\ud83d\udc1a','\ud83c\udf79','\ud83c\udfc4','\ud83e\udd80']},
+  {n:'Snow Cabin',p:['\u26c4','\u2615','\ud83c\udf84','\ud83e\udde3','\ud83c\udf6a','\ud83d\udd6f\ufe0f']}];
+ const bg=document.getElementById('picnicbg'),sel=document.getElementById('themeSel');
+ sel.innerHTML=TH.map((t,i)=>'<option value="'+i+'">'+t.n+'</option>').join('');
+ let cur=-1;
+ function apply(i){i=(i|0)%TH.length;if(i===cur)return;cur=i;
+  bg.className='thx th'+i;
+  bg.querySelectorAll('.pr').forEach((e,k)=>{e.textContent=TH[i].p[k]||'';});
+  sel.value=i;}
+ apply(0);
+ window.syncTheme=function(){
+  if(typeof V==='undefined'||!V)return;
+  apply(V.theme|0);sel.disabled=!isHost;sel.title=isHost?'Choose the table for everyone':'The host chooses the table';};
+ sel.addEventListener('change',()=>{if(V&&isHost)hostAct({k:'theme',i:+sel.value});});
+ const R=['\ud83d\ude02','\ud83d\ude2e','\ud83d\udd25','\ud83d\udc4f','\ud83d\ude21','\ud83d\ude0e','\ud83d\ude2d','\u2764\ufe0f'];
+ const rb=document.getElementById('reacts');
+ rb.innerHTML=R.map((e,i)=>'<button data-r="'+i+'" aria-label="React">'+e+'</button>').join('');
+ rb.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&V)wsSend({t:'react',i:+b.dataset.r});});
+ window.showReact=function(pid,i){
+  const pl=V&&V.players.find(p=>p.id===pid);if(!pl||!R[i])return;
+  const d=document.createElement('div');d.className='rfloat';
+  d.style.left=(12+Math.random()*70)+'vw';d.style.top=(45+Math.random()*25)+'vh';
+  d.innerHTML=R[i]+'<b></b>';d.querySelector('b').textContent=pl.name;
+  document.body.appendChild(d);setTimeout(()=>d.remove(),2500);};
+})();
 </script>
 </body>
 </html>
