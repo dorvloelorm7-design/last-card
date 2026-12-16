@@ -8,7 +8,7 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const MAX_ROOMS = 500;
 const MAX_PLAYERS = 15;
-const TRACKS = 5; // number of background songs; clients know the names
+const TRACKS = 7; // number of background songs; clients know the names
 const COLORS = ['R', 'Y', 'G', 'B'];
 const CN = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
 const BOT_NAMES = ['Robo', 'Zippy', 'Nova', 'Pixel', 'Turbo', 'Echo'];
@@ -273,6 +273,25 @@ const server = http.createServer((req, res) => {
       if (err) { res.writeHead(500); return res.end('Server error'); }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       res.end(buf);
+    });
+    return;
+  }
+  const mm = /^\/music\/(sparkle|titan)\.mp3$/.exec(url);
+  if (mm) {
+    const f = path.join(__dirname, 'public', 'music', mm[1] + '.mp3');
+    fs.stat(f, (err, st) => {
+      if (err) { res.writeHead(404); return res.end('Not found'); }
+      const h = { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' };
+      const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      if (r && (r[1] || r[2])) {
+        let a = r[1] ? +r[1] : st.size - +r[2], b = r[1] && r[2] ? +r[2] : st.size - 1;
+        if (b >= st.size) b = st.size - 1;
+        if (a > b || a < 0) { res.writeHead(416, { 'Content-Range': 'bytes */' + st.size }); return res.end(); }
+        res.writeHead(206, { ...h, 'Content-Range': 'bytes ' + a + '-' + b + '/' + st.size, 'Content-Length': b - a + 1 });
+        return fs.createReadStream(f, { start: a, end: b }).pipe(res);
+      }
+      res.writeHead(200, { ...h, 'Content-Length': st.size });
+      fs.createReadStream(f).pipe(res);
     });
     return;
   }
