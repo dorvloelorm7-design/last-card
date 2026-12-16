@@ -7,7 +7,7 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const MAX_ROOMS = 500;
-const MAX_PLAYERS = 6;
+const MAX_PLAYERS = 15;
 const TRACKS = 5; // number of background songs; clients know the names
 const COLORS = ['R', 'Y', 'G', 'B'];
 const CN = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
@@ -15,14 +15,16 @@ const BOT_NAMES = ['Robo', 'Zippy', 'Nova', 'Pixel', 'Turbo', 'Echo'];
 const rooms = new Map();
 
 /* ---------------- rules helpers ---------------- */
-function makeDeck() {
+function makeDeck(copies) {
   const d = []; let id = 0;
+  for (let k = 0; k < (copies || 1); k++) {
   for (const c of COLORS) {
     d.push({ id: id++, c, v: '0' });
     for (let n = 1; n <= 9; n++) for (let k = 0; k < 2; k++) d.push({ id: id++, c, v: String(n) });
     for (const v of ['S', 'R', 'D']) for (let k = 0; k < 2; k++) d.push({ id: id++, c, v });
   }
-  for (let k = 0; k < 4; k++) { d.push({ id: id++, c: 'W', v: 'W' }); d.push({ id: id++, c: 'W', v: 'F' }); }
+  for (let j = 0; j < 4; j++) { d.push({ id: id++, c: 'W', v: 'W' }); d.push({ id: id++, c: 'W', v: 'F' }); }
+  }
   return d;
 }
 function shuffle(a) {
@@ -98,7 +100,7 @@ class Room {
   }
   start() {
     const ps = this.players; if (ps.length < 2) return;
-    this.deck = shuffle(makeDeck()); ps.forEach(p => { p.hand = []; p.uno = false; });
+    this.deck = shuffle(makeDeck(ps.length > 6 ? 2 : 1)); // 7+ players play with two decks ps.forEach(p => { p.hand = []; p.uno = false; });
     for (let i = 0; i < 7; i++) ps.forEach(p => p.hand.push(this.deck.pop()));
     const i = this.deck.findIndex(x => /^\d$/.test(x.v));
     const c = this.deck.splice(i, 1)[0];
