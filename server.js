@@ -9,10 +9,10 @@ const PORT = process.env.PORT || 3000;
 const MAX_ROOMS = 500;
 const MAX_PLAYERS = 15;
 const TRACKS = 7;
-const THEMES = 8; // table themes; clients know the names // number of background songs; clients know the names
+const THEMES = 10; // table themes; clients know the names // number of background songs; clients know the names
 const COLORS = ['R', 'Y', 'G', 'B'];
 const CN = { R: 'Red', Y: 'Yellow', G: 'Green', B: 'Blue' };
-const BOT_NAMES = ['Robo', 'Zippy', 'Nova', 'Pixel', 'Turbo', 'Echo'];
+const BOT_NAMES = ['Robo', 'Zippy', 'Nova', 'Pixel', 'Turbo', 'Echo', 'Blaze', 'Comet', 'Dash', 'Ember', 'Fuzz', 'Glitch', 'Jolt', 'Kiko', 'Luna'];
 const rooms = new Map();
 
 /* ---------------- rules helpers ---------------- */
@@ -33,10 +33,10 @@ function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-function fits(card, hand, top, color, drawn, pend) {
+function fits(card, hand, top, color, drawn, pend, bluffOk) {
   if (pend) return card.v === pend.v; // stacking: only the same penalty card may answer
   if (drawn != null && card.id !== drawn) return false;
-  if (card.c === 'W') return card.v === 'W' || card.v === 'Q' || !hand.some(x => x.c === color);
+  if (card.c === 'W') return card.v === 'W' || card.v === 'Q' || !!bluffOk || !hand.some(x => x.c === color);
   return card.c === color || card.v === top.v;
 }
 const rid = n => crypto.randomBytes(n).toString('hex');
@@ -52,11 +52,11 @@ class Room {
     this.deck = []; this.discard = []; this.cur = 0; this.dir = 1; this.color = null;
     this.drawn = null; this.vuln = null; this.winner = null; this.log = [];
     this.botT = null; this.dieT = null; this.touched = Date.now(); this.track = 0; this.theme = 0;
-    this.rules = { stack: false, jump: false, swap: false, score: false, goal: 200, timer: 0, teams: false, custom: false };
+    this.rules = { stack: false, jump: false, swap: false, score: false, goal: 200, timer: 0, teams: false, custom: false, challenge: false, drawUntil: false, force: false, bots: 1 };
     this.specs = []; this.callUrl = '';
-    this.pend = null; this.tT = null; this.tKey = ''; this.tEnd = 0; this.roundPts = 0; this.matchWin = null;
+    this.chal = null; this.winCard = null; this.pw = ''; this.practice = false; this.pend = null; this.tT = null; this.tKey = ''; this.tEnd = 0; this.roundPts = 0; this.matchWin = null;
   }
-  glog(s) { this.log.push(s); if (this.log.length > 30) this.log.shift(); }
+  glog(s) { this.log.push(s); this.logN = (this.logN || 0) + 1; if (this.log.length > 30) this.log.shift(); }
   humans() { return this.players.filter(p => !p.bot); }
   everyone() { return this.players.concat(this.specs); }
   promoteSpecs() { while (this.specs.length && this.players.length < MAX_PLAYERS) { const s = this.specs.shift(); s.spec = false; s.hand = []; s.score = 0; this.players.push(s); } }
@@ -96,7 +96,7 @@ class Room {
   }
   view(p) {
     return {
-      you: p.id, spec: !!p.spec, specN: this.specs.length, callUrl: this.callUrl, phase: this.phase, code: this.code, host: this.hostId, track: this.track, theme: this.theme, rules: this.rules, pend: this.pend, roundPts: this.roundPts, matchWin: this.matchWin,
+      you: p.id, hist: this.log.slice(), logN: this.logN || 0, specs: p.id === this.hostId ? this.specs.map(q => ({ id: q.id, name: q.name })) : undefined, chal: this.chal ? { by: this.chal.by } : null, winCard: this.winCard, locked: !!this.pw, pw: p.id === this.hostId ? this.pw : undefined, practice: this.practice, spec: !!p.spec, specN: this.specs.length, callUrl: this.callUrl, phase: this.phase, code: this.code, host: this.hostId, track: this.track, theme: this.theme, rules: this.rules, pend: this.pend, roundPts: this.roundPts, matchWin: this.matchWin,
       tleft: this.rules.timer && this.tEnd && this.phase === 'play' ? Math.max(0, this.tEnd - Date.now()) : null,
       players: this.players.map(q => ({ id: q.id, name: q.name, bot: q.bot, n: q.hand.length, uno: q.uno, away: !q.bot && !q.ws, score: q.score || 0, av: q.av || null, ready: q.bot || !!q.ready, again: !!q.again,
         team: this.rules.teams && this.players.length >= 4 && this.players.length % 2 === 0 ? this.players.indexOf(q) % (this.players.length / 2) : null })),
@@ -114,7 +114,7 @@ class Room {
   }
   toLobby() {
     this.phase = 'lobby'; this.players.forEach(q => { q.hand = []; q.ready = false; q.again = false; if (this.matchWin) q.score = 0; });
-    this.matchWin = null; this.pend = null; this.log = []; this.promoteSpecs(); this.afterChange();
+    this.matchWin = null; this.pend = null; this.chal = null; this.winCard = null; this.log = []; this.promoteSpecs(); this.afterChange();
   }
   canStart() {
     const n = this.players.length;
@@ -126,7 +126,7 @@ class Room {
     const ps = this.players; if (this.canStart()) return;
     this.deck = shuffle(makeDeck(ps.length > 6 ? 2 : 1, this.rules.custom)); // 7+ players play with two decks
     ps.forEach(p => { p.hand = []; p.uno = false; p.ready = false; p.again = false; });
-    this.pend = null; this.tKey = ''; this.tEnd = 0; this.roundPts = 0;
+    this.pend = null; this.chal = null; this.winCard = null; this.tKey = ''; this.tEnd = 0; this.roundPts = 0;
     for (let i = 0; i < 7; i++) ps.forEach(p => p.hand.push(this.deck.pop()));
     const i = this.deck.findIndex(x => /^\d$/.test(x.v));
     const c = this.deck.splice(i, 1)[0];
@@ -145,7 +145,10 @@ class Room {
     p.uno = false; return last;
   }
   nextIdx(from, steps) { const n = this.players.length; return (((from + this.dir * steps) % n) + n) % n; }
-  canPlay(card, p) { return fits(card, p.hand, this.discard[this.discard.length - 1], this.color, this.drawn, this.pend); }
+  canPlay(card, p, strict) {
+    if (this.chal && !this.rules.stack) return false; // must challenge or accept the Wild Draw Four first
+    return fits(card, p.hand, this.discard[this.discard.length - 1], this.color, this.drawn, this.pend, this.rules.challenge && !strict);
+  }
   act(p, a) {
     if (this.phase !== 'play' || !a || typeof a !== 'object') return;
     const pi = this.players.indexOf(p); if (pi < 0) return;
@@ -155,7 +158,7 @@ class Room {
       const v = this.players.find(x => x.id === this.vuln);
       if (v && v !== p) { this.drawCards(v, 2); this.glog(p.name + ' caught ' + v.name + ' without calling UNO! +2 cards.'); this.vuln = null; }
       else return;
-    } else if (a.k === 'play' && pi !== this.cur && this.rules.jump && !this.pend) {
+    } else if (a.k === 'play' && pi !== this.cur && this.rules.jump && !this.pend && !this.chal) {
       const top = this.discard[this.discard.length - 1], card = p.hand.find(c => c.id === a.id);
       if (!card || card.c === 'W' || card.c !== top.c || card.v !== top.v) return;
       this.cur = pi; this.drawn = null; this.glog(p.name + ' jumps in!');
@@ -171,6 +174,8 @@ class Room {
           if (!tgt) return;
         }
         p.hand = p.hand.filter(c => c.id !== card.id); this.discard.push(card);
+        const bluff = card.v === 'F' && p.hand.some(x => x.c === this.color), underPend = !!this.pend;
+        this.chal = null; this.winCard = card.v;
         this.color = card.c === 'W' ? a.color : card.c; this.drawn = null; this.vuln = null;
         const nm = { S: 'Skip', R: 'Reverse', D: 'Draw Two', W: 'Wild', F: 'Wild Draw Four', K: 'Double Skip', Q: 'Hand Shuffle' }[card.v] || card.v;
         this.glog(p.name + ' played ' + (card.c === 'W' ? '' : CN[card.c] + ' ') + nm + (card.c === 'W' ? ' (' + CN[a.color] + ')' : '') + '.');
@@ -208,22 +213,38 @@ class Room {
           const k = card.v === 'D' ? 2 : 4;
           this.pend = { v: card.v, n: (this.pend ? this.pend.n : 0) + k };
           this.glog('Penalty stack: ' + this.pend.n + ' cards!'); step = 1;
+          if (card.v === 'F' && this.rules.challenge && !underPend) { this.chal = { by: p.id, bluff }; this.glog(this.players[this.nextIdx(this.cur, 1)].name + ' may challenge the Wild Draw Four.'); }
+        }
+        else if (card.v === 'F' && this.rules.challenge) {
+          this.chal = { by: p.id, bluff }; step = 1; this.glog(this.players[this.nextIdx(this.cur, 1)].name + ' may challenge the Wild Draw Four.');
         }
         else if (card.v === 'D' || card.v === 'F') {
           const vic = this.players[this.nextIdx(this.cur, 1)];
           const k = card.v === 'D' ? 2 : 4; this.drawCards(vic, k); this.glog(vic.name + ' draws ' + k + '.'); step = 2;
         }
         this.cur = this.nextIdx(this.cur, step);
+      } else if (a.k === 'challenge') {
+        const ch = this.chal, by = ch && this.players.find(q => q.id === ch.by);
+        if (!ch || !by || by === p) return;
+        const n = this.pend ? this.pend.n : 4;
+        if (ch.bluff) { this.drawCards(by, 4); this.glog(p.name + ' challenged ' + by.name + "'s Wild Draw Four. It was a bluff! " + by.name + ' draws 4.'); }
+        else { this.drawCards(p, n + 2); this.glog(p.name + ' challenged ' + by.name + "'s Wild Draw Four and was wrong! " + p.name + ' draws ' + (n + 2) + '.'); this.cur = this.nextIdx(this.cur, 1); }
+        this.pend = null; this.chal = null; this.vuln = null; this.drawn = null;
       } else if (a.k === 'draw') {
         if (this.pend) {
-          this.drawCards(p, this.pend.n); this.glog(p.name + ' draws ' + this.pend.n + '.'); this.pend = null; this.vuln = null;
+          this.drawCards(p, this.pend.n); this.glog(p.name + ' draws ' + this.pend.n + '.'); this.pend = null; this.chal = null; this.vuln = null;
+          this.cur = this.nextIdx(this.cur, 1);
+        } else if (this.chal) {
+          this.drawCards(p, 4); this.glog(p.name + ' accepts and draws 4.'); this.chal = null; this.vuln = null;
           this.cur = this.nextIdx(this.cur, 1);
         } else {
         if (this.drawn != null) return;
+        if (this.rules.force && p.hand.some(c => this.canPlay(c, p))) return; // house rule: you must play when you can
         this.vuln = null;
-        const c = this.drawCards(p, 1);
-        if (c && this.canPlay(c, p)) { this.drawn = c.id; this.glog(p.name + ' drew a card.'); }
-        else { this.glog(p.name + ' drew a card and passed.'); this.cur = this.nextIdx(this.cur, 1); }
+        let c = this.drawCards(p, 1), got = 1;
+        if (this.rules.drawUntil) while (c && !this.canPlay(c, p) && got < 40) { c = this.drawCards(p, 1); got++; }
+        if (c && this.canPlay(c, p)) { this.drawn = c.id; this.glog(p.name + ' drew ' + (got > 1 ? got + ' cards.' : 'a card.')); }
+        else { this.glog(p.name + ' drew ' + (got > 1 ? got + ' cards' : 'a card') + ' and passed.'); this.cur = this.nextIdx(this.cur, 1); }
         }
       } else if (a.k === 'pass') {
         if (this.drawn == null) return;
@@ -249,25 +270,40 @@ class Room {
       return;
     }
     clearTimeout(this.tT); this.tKey = ''; this.tEnd = 0;
-    this.botT = setTimeout(() => this.botMove(), away ? 5000 : 1100 + Math.random() * 700);
+    const base = this.rules.bots === 2 ? 700 : this.rules.bots === 0 ? 1500 : 1100;
+    this.botT = setTimeout(() => this.botMove(), process.env.LC_FAST ? 25 : away ? 5000 : base + Math.random() * 700);
   }
   botMove(force) {
     if (this.phase !== 'play') return;
     const p = this.players[this.cur]; if (!p || (!p.bot && p.ws && !force)) return;
     if (force && !p.bot && p.ws) { this.glog(p.name + ' ran out of time.'); this.tKey = ''; }
+    const lvl = (force && !p.bot) ? 1 : (this.rules.bots == null ? 1 : this.rules.bots);
     if (this.vuln && !force) {
       const v = this.players.find(x => x.id === this.vuln);
-      if (v && !v.bot && v.ws && Math.random() < 0.4) { this.act(p, { k: 'catch' }); return; }
+      if (v && !v.bot && v.ws && Math.random() < (lvl === 2 ? 0.8 : lvl === 0 ? 0.15 : 0.4)) { this.act(p, { k: 'catch' }); return; }
     }
-    const ok = p.hand.filter(c => this.canPlay(c, p));
+    if (this.chal && this.chal.by !== p.id && !(this.pend && p.hand.some(c => this.canPlay(c, p, true)))) {
+      const ch = !force && Math.random() < (lvl === 2 ? 0.4 : lvl === 1 ? 0.2 : 0.05);
+      this.act(p, { k: ch ? 'challenge' : 'draw' }); return;
+    }
+    const ok = p.hand.filter(c => this.canPlay(c, p, true));
     if (!ok.length) { this.act(p, { k: this.drawn == null ? 'draw' : 'pass' }); return; }
-    const rank = c => c.c !== 'W' ? 0 : c.v === 'W' ? 1 : 2;
-    const best = Math.min(...ok.map(rank));
-    const pool = ok.filter(c => rank(c) === best);
+    const nxt = this.players[this.nextIdx(this.cur, 1)];
+    let pool;
+    if (lvl === 0) pool = ok;
+    else if (lvl === 2) {
+      const att = nxt && nxt.hand.length <= 3;
+      const rank = c => (att && ['D', 'S', 'K', 'F'].includes(c.v)) ? 0 : c.c !== 'W' ? 1 : c.v === 'W' ? 2 : 3;
+      const best = Math.min(...ok.map(rank)); pool = ok.filter(c => rank(c) === best);
+      const hi = Math.max(...pool.map(cardPts)); pool = pool.filter(c => cardPts(c) === hi);
+    } else {
+      const rank = c => c.c !== 'W' ? 0 : c.v === 'W' ? 1 : 2;
+      const best = Math.min(...ok.map(rank)); pool = ok.filter(c => rank(c) === best);
+    }
     const card = pool[crypto.randomInt(pool.length)];
     const cnt = { R: 0, Y: 0, G: 0, B: 0 }; p.hand.forEach(c => { if (cnt[c.c] != null) cnt[c.c]++; });
-    const color = COLORS.slice().sort((a, b) => cnt[b] - cnt[a])[0];
-    if (p.hand.length === 2 && Math.random() < 0.85) this.act(p, { k: 'uno' });
+    const color = lvl === 0 ? COLORS[crypto.randomInt(4)] : COLORS.slice().sort((a, b) => cnt[b] - cnt[a])[0];
+    if (p.hand.length === 2 && Math.random() < (lvl === 2 ? 1 : lvl === 0 ? 0.4 : 0.85)) this.act(p, { k: 'uno' });
     let target;
     if (this.rules.swap && card.v === '7') {
       const others = this.players.filter(q => q !== p).sort((x, y) => x.hand.length - y.hand.length);
@@ -309,12 +345,18 @@ function handle(ws, m) {
       if (rooms.size >= MAX_ROOMS) return reply(ws, { t: 'error', msg: 'Server is busy. Try again later.' });
       const code = newCode(); if (!code) return reply(ws, { t: 'error', msg: 'Server is busy.' });
       room = new Room(code); rooms.set(code, room); p = room.addPlayer(name, sec, ws, cleanAv(m.av));
+      if (m.practice) {
+        room.practice = true; room.rules.bots = 0;
+        ['Robo', 'Zippy', 'Nova'].forEach(nm => room.players.push({ id: rid(4), sec: null, name: nm, bot: true, hand: [], uno: false, ws: null, dropT: null, score: 0, av: null }));
+        room.start();
+      }
     } else {
       const code = String(m.code || '').toUpperCase().trim();
       room = rooms.get(code);
       if (!room) return reply(ws, { t: 'error', msg: 'No room found with that code.' });
       p = room.players.find(q => !q.bot && q.sec === sec) || room.specs.find(q => q.sec === sec);
       if (p) { clearTimeout(p.dropT); if (p.ws && p.ws !== ws) { const old = p.ws; old.room = null; old.p = null; try { old.close(); } catch (e) {} } p.ws = ws; const av = cleanAv(m.av); if (av) p.av = av; }
+      else if (room.pw && String(m.pw || '') !== room.pw) return reply(ws, { t: 'error', msg: 'This room has a password. Enter it and try again.', pw: true });
       else if (room.phase === 'lobby' && room.players.length < MAX_PLAYERS) p = room.addPlayer(name, sec, ws, cleanAv(m.av));
       else if (room.phase === 'lobby') return reply(ws, { t: 'error', msg: 'That room is full.' });
       else if (room.specs.length >= 30) return reply(ws, { t: 'error', msg: 'Too many spectators.' });
@@ -349,6 +391,12 @@ function handle(ws, m) {
     room.everyone().forEach(q => { if (q.ws && q.ws.readyState === 1) { try { q.ws.send(msg); } catch (e) {} } });
     return;
   }
+  if (m.t === 'nudge' && room.phase === 'play' && !p.spec) {
+    const t = room.players[room.cur], now = Date.now();
+    if (!t || t === p || t.bot || !t.ws || now - (p.nudgeT || 0) < 8000 || now - (t.nudgedT || 0) < 5000) return;
+    p.nudgeT = now; t.nudgedT = now; reply(t.ws, { t: 'nudge', name: p.name });
+    return;
+  }
   if (m.t === 'act') { room.act(p, m.a); return; }
   if (m.t === 'host' && m.a && p.id === room.hostId) {
     const a = m.a;
@@ -369,12 +417,28 @@ function handle(ws, m) {
       if (u === '' || /^https:\/\/[^\s<>"']+$/i.test(u)) { room.callUrl = u; room.afterChange(); } else reply(ws, { t: 'error', msg: 'The call link must start with https://' });
     } else if (a.k === 'rule' && room.phase === 'lobby') {
       const R = room.rules, n = a.n;
-      if (n === 'stack' || n === 'jump' || n === 'swap' || n === 'teams' || n === 'custom') R[n] = !!a.v;
+      if (n === 'stack' || n === 'jump' || n === 'swap' || n === 'teams' || n === 'custom' || n === 'challenge' || n === 'drawUntil' || n === 'force') R[n] = !!a.v;
+      else if (n === 'bots' && [0, 1, 2].includes(+a.v)) R.bots = +a.v;
       else if (n === 'score') { R.score = !!a.v; room.players.forEach(q => q.score = 0); room.matchWin = null; }
       else if (n === 'goal' && [100, 200, 300, 500].includes(+a.v)) R.goal = +a.v;
       else if (n === 'timer' && [0, 15, 30, 60].includes(+a.v)) R.timer = +a.v;
       else return;
       room.afterChange();
+    } else if (a.k === 'kick') {
+      const q = room.everyone().find(x => x.id === a.id);
+      if (q && q !== p && !q.bot) {
+        if (q.spec || room.phase === 'lobby') {
+          clearTimeout(q.dropT);
+          const si = room.specs.indexOf(q); if (si >= 0) room.specs.splice(si, 1); else room.players.splice(room.players.indexOf(q), 1);
+          if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; q.ws = null; }
+          room.afterChange();
+        } else { q.bot = true; q.name += ' (bot)'; if (q.ws) { reply(q.ws, { t: 'closed' }); q.ws.room = null; q.ws.p = null; q.ws = null; } room.afterChange(); }
+      }
+    } else if (a.k === 'makehost') {
+      const q = room.players.find(x => x.id === a.id && !x.bot && x.ws);
+      if (q && q !== p) { room.hostId = q.id; room.glog(q.name + ' is now the host.'); room.afterChange(); }
+    } else if (a.k === 'pw') {
+      room.pw = String(a.v || '').replace(/[^\w-]/g, '').slice(0, 12); room.afterChange();
     } else if (a.k === 'theme') {
       const i = Number(a.i) | 0;
       if (i >= 0 && i < THEMES && i !== room.theme) { room.theme = i; room.afterChange(); }
