@@ -403,7 +403,7 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  const ST = { '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/sw.js': ['sw.js', 'application/javascript'], '/icon-192.png': ['icon-192.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'] };
+  const ST = { '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/sw.js': ['sw.js', 'application/javascript'], '/icon-192.png': ['icon-192.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'], '/icon-maskable-512.png': ['icon-maskable-512.png', 'image/png'], '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'], '/favicon-32.png': ['favicon-32.png', 'image/png'], '/favicon.ico': ['favicon.ico', 'image/x-icon'], '/favicon.svg': ['favicon.svg', 'image/svg+xml'] };
   if (ST[url]) {
     return fs.readFile(path.join(__dirname, 'public', ST[url][0]), (err, buf) => {
       if (err) { res.writeHead(404); return res.end('Not found'); }
